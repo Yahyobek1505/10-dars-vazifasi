@@ -1,7 +1,7 @@
 # IT-Line maktabi uchun Task Manager — reja
 
 > Manba: TimePay24, TickTick va Tasko (Telegram bot) kabi platformalarning eng kuchli jihatlari.
-> Eslatma: sahifalarni jonli ochib bo'lmadi (sessiya tarmog'i bu saytlarga ruxsat bermaydi). TickTick bo'yicha xulosalar uning ma'lum funksiyalariga asoslangan; TimePay24 va Tasko bo'yicha xulosalar taxminiy, ularni saytlarni ochib tekshirish kerak.
+> Eslatma: TimePay va TickTick bo'yicha xulosalar foydalanuvchi yuborgan skrinshotlarga asoslangan. Tasko bot sahifasini ochib bo'lmadi, shuning uchun u bo'yicha xulosa taxminiy.
 
 ---
 
@@ -9,8 +9,8 @@
 
 | Platforma | Ajralib turgan jihati | IT-Line uchun nima olamiz |
 |---|---|---|
-| **TickTick** | Tez qo'shish (bir qatorda sana, teg, ustuvorlik), rangli ustuvorliklar, ro'yxat/Kanban/Kalendar/Timeline ko'rinishlari, Eyzenxauer matritsasi, Pomodoro taymer, takrorlanuvchi vazifalar, "Bugun / Ertaga / 7 kun" aqlli ro'yxatlari, checklist va kichik vazifalar | Tez qo'shish satri, 3 xil ko'rinish, aqlli ro'yxatlar, checklist, takrorlanish, fokus taymer |
-| **TimePay24** *(taxminiy)* | Ish vaqtini hisoblash, xodimlar samaradorligi va hisobotlar | Vazifaga sarflangan haqiqiy vaqtni yozish, "rejalashtirilgan va haqiqiy vaqt" hisoboti, xodim KPI |
+| **TickTick** *(skrinshotlardan)* | Bayroqcha ko'rinishidagi rangli ustuvorlik: High 🔴 / Medium 🟡 / Low 🔵 / None. Ixcham vazifa kartasi: tepada sana, mas'ul va bayroqcha; pastda sarlavha, tavsif, checklist va loyiha nomi. Sana tanlagich ikki yorliqli: **Date** (Bugun / Ertaga / +7 kun / Kechqurun tugmalari, kalendar, Vaqt, Eslatma, Takrorlash) va **Duration** (boshlanish–tugash sanasi va soati, "All Day", vaqt zonasi Toshkent GMT+5, eslatma). Qo'shimcha menyu: fayl biriktirish, **shablondan qo'shish**, **eslatmaga aylantirish**. Kartada AI tugmasi (✦) va izohlar bor | Bayroqcha uslubidagi ustuvorlik, Date/Duration tanlagich, tezkor sana tugmalari, shablonlar, checklist, AI yordamchi |
+| **TimePay** *(skrinshotdan)* | "Vazifalar ko'z oldingizda, bajarilishi nazorat ostida": chat, email va og'zaki topshiriqlar yo'qolmasligi uchun har bir topshiriq qayd etiladi, mas'ul belgilanadi, muddati kuzatiladi. **Drag & drop Kanban** doskalar. **Ustuvorlik, muddat va mas'ul**. Tashkilot tuzilmasi: **Filiallar → Bo'limlar → Lavozimlar → Xodimlar** (filialda manzil va radius, ya'ni joylashuvga qarab davomat). Bo'limlar: Boshqaruv paneli, Jadvallar, Moliya, Monitoring | Kanban, tashkilot tuzilmasi (filial, bo'lim, lavozim), vazifani filial yoki bo'limga bog'lash, monitoring paneli |
 | **Tasko bot** *(taxminiy)* | Vazifalarni to'g'ridan-to'g'ri Telegram orqali berish va qabul qilish, bildirishnomalar | Telegram bot: yangi vazifa, deadline eslatmasi, "Bajarildi" tugmasi, kunlik hisobot |
 
 ---
@@ -21,14 +21,15 @@
 |---|---|
 | **Sarlavha** | Majburiy, qisqa |
 | **Tavsif** | Matn, havolalar, rasmlar |
-| **Ustuvorlik (toifa)** | 🔴 **Dolzarb** · 🟡 **O'rta** · 🟢 **Quyi** |
+| **Ustuvorlik (toifa)** | 🔴 **Dolzarb** · 🟡 **O'rta** · 🟢 **Quyi** (+ "Belgilanmagan"). TickTick'dagidek bayroqcha belgisi bilan ko'rsatiladi |
 | **Holat (status)** | Yangi → Jarayonda → Tekshiruvda → Bajarildi (+ Bekor qilingan) |
 | **Mas'ul** | Bitta asosiy javobgar xodim |
 | **Kuzatuvchilar** | Natijani ko'rib turadigan boshqa xodimlar |
-| **Deadline** | Sana + soat |
-| **Taxminiy vaqt** | Masalan: 2 soat 30 daqiqa |
+| **Deadline** | Sana + soat (Date rejimi) |
+| **Vaqt oralig'i** | Boshlanish va tugash sanasi + soati, "Butun kun" belgisi, vaqt zonasi Toshkent GMT+5 (Duration rejimi). Kalendarda blok sifatida ko'rinadi |
+| **Taxminiy vaqt** | Masalan: 2 soat 30 daqiqa. Duration'dan avtomatik hisoblanadi yoki qo'lda kiritiladi |
 | **Haqiqiy sarflangan vaqt** | Taymer orqali yoki qo'lda kiritiladi |
-| **Bo'lim / loyiha** | O'quv bo'limi, Marketing, Administratsiya, Filial... |
+| **Filial / bo'lim / loyiha** | TimePay'dagidek tuzilma: Filial → Bo'lim → Loyiha (o'quv bo'limi, marketing, administratsiya...) |
 | **Teglar** | #dars, #reklama, #toʻlov, #imtihon ... |
 | **Checklist** | Kichik qadamlar, foiz ko'rsatkichi bilan |
 | **Fayllar** | Hujjat, rasm, video biriktirish |
@@ -42,6 +43,8 @@
 ---
 
 ## 3. Rollar va ruxsatlar
+
+Tashkilot tuzilmasi TimePay'dagidek bo'ladi: **Filiallar → Bo'limlar → Lavozimlar → Xodimlar**. Rol lavozimga bog'lanadi, vazifalarni esa filial yoki bo'lim bo'yicha filtrlash mumkin.
 
 | Rol | Imkoniyatlar |
 |---|---|
@@ -61,6 +64,17 @@ Bir qatorda yozish: `Ertaga 15:00 dars jadvalini tayyorlash @Aziz !dolzarb #o'qu
 - `!dolzarb` → ustuvorlik
 - `#o'quv` → teg
 - `~2s` → taxminiy vaqt (2 soat)
+
+### 4.1.1. Sana tanlagich (TickTick uslubida)
+- **Date** yorlig'i: tezkor tugmalar (☀ Bugun, 🌅 Ertaga, +7 Keyingi hafta, 🌙 Bugun kechqurun), kalendar, **Vaqt**, **Eslatma**, **Takrorlash**
+- **Duration** yorlig'i: boshlanish/tugash sanasi va soati, "Butun kun", vaqt zonasi, eslatma ("o'z vaqtida", 15 daqiqa oldin...), takrorlash
+- Pastda **Tozalash** va **OK** tugmalari
+
+### 4.1.2. Vazifa kartasi tuzilishi (TickTick uslubida)
+- Tepada ixcham satr: sana · mas'ul · ustuvorlik bayroqchasi
+- O'rtada: sarlavha, tavsif (kim taklif qilgan, qachon, kim nazorat qiladi) va checklist qadamlari
+- Pastda: loyiha/filial nomi, matn formatlash, izohlar, "…" menyusi (fayl biriktirish, shablondan qo'shish, eslatmaga aylantirish)
+- ✦ AI tugmasi: tavsifdan checklist yaratish, vaqtni taxmin qilish
 
 ### 4.2. Ko'rinishlar
 - **Ro'yxat** — ustuvorlik va deadline bo'yicha saralangan
@@ -106,15 +120,18 @@ Hodisalar: yangi vazifa, holat o'zgarishi, izoh/mention, deadline yaqin, muddati
 ## 5. Ma'lumotlar bazasi (asosiy jadvallar)
 
 ```
-users        (id, ism, telefon, telegram_id, rol, bo'lim_id, aktiv)
-departments  (id, nomi, rahbar_id)
+branches     (id, nomi, manzil, lat, lng, radius_m)
+departments  (id, nomi, filial_id, rahbar_id)
+positions    (id, nomi, rol)
+users        (id, ism, telefon, telegram_id, lavozim_id, bo'lim_id, aktiv)
 projects     (id, nomi, bo'lim_id, rang)
 tasks        (id, sarlavha, tavsif, ustuvorlik[dolzarb|orta|quyi],
               holat[yangi|jarayonda|tekshiruvda|bajarildi|bekor],
               masul_id, yaratuvchi_id, project_id, deadline,
-              taxminiy_daqiqa, takrorlanish_qoidasi, parent_id,
+              boshlanish, tugash, butun_kun, vaqt_zonasi, taxminiy_daqiqa, takrorlanish_qoidasi, parent_id,
               yaratilgan, yangilangan, bajarilgan_vaqt)
 task_watchers   (task_id, user_id)
+task_templates  (id, nomi, tavsif, ustuvorlik, checklist_json)
 checklist_items (id, task_id, matn, bajarildi, tartib)
 tags / task_tags
 comments     (id, task_id, user_id, matn, vaqt)

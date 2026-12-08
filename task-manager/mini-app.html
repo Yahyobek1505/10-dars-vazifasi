@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>IT-Line Vazifalar — Telegram Mini App</title>
+<!-- Telegram ichida ochilganda mavzu, tugmalar va tebranishni beradi; oddiy brauzerda bo'lmasa ham ishlaydi -->
+<script src="https://telegram.org/js/telegram-web-app.js" onerror="void 0"></script>
+<style>
+  :root {
+    --bg: #0f1623; --surface: #1b2230; --surface2: #222a3a; --line: #2b3446;
+    --text: #eef1f7; --muted: #8b94a8; --accent: #4f7cff; --accent-soft: #24345f;
+    --ok: #2dd4bf; --ok-bg: #0f3a33;
+    --high: #ff5c5c; --mid: #ffb020; --low: #3ecf8e; --none: #7d869b;
+  }
+  body.light {
+    --bg: #f1f3f7; --surface: #ffffff; --surface2: #f4f6fa; --line: #e3e7ef;
+    --text: #151a26; --muted: #6a7389; --accent-soft: #e4ebff; --ok-bg: #dcfaf3;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body { background: #05070c; font-family: -apple-system, "SF Pro Text", Roboto, Inter, system-ui, sans-serif; color: var(--text); font-size: 15px; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; }
+
+  /* Telefon ramkasi (faqat kompyuterda; Telegram ichida to'liq ekran) */
+  .phone { position: relative; max-width: 420px; height: 100vh; margin: 0 auto; background: var(--bg); overflow: hidden; display: flex; flex-direction: column; }
+  @media (min-width: 600px) { body:not(.tg) { display: grid; place-items: center; } body:not(.tg) .phone { height: 860px; max-height: 96vh; border-radius: 36px; border: 10px solid #000; box-shadow: 0 30px 80px rgba(0,0,0,.6); } }
+  .tgbar { display: flex; align-items: center; gap: 16px; padding: 12px 16px; background: #000; color: #fff; font-size: 19px; font-weight: 600; }
+  .tgbar .sp { flex: 1; } body.tg .tgbar { display: none; }
+
+  .scroll { flex: 1; overflow-y: auto; padding-bottom: 120px; }
+  .head { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 12px 14px 8px; }
+  .profile { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 8px; }
+  .profile .who { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 0 4px; }
+  .profile .who b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 16px; }
+  .ava { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; flex: none; color: #fff; }
+  .ava.sm { width: 22px; height: 22px; font-size: 9.5px; }
+  .ibtn { width: 44px; height: 44px; border-radius: 14px; background: var(--surface2); display: grid; place-items: center; font-size: 18px; position: relative; flex: none; }
+  .ibtn .badge { position: absolute; top: 6px; right: 6px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--high); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
+  .ws { font-size: 12px; color: var(--muted); display: block; }
+
+  .tabs { display: flex; gap: 8px; margin: 12px 0 10px; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 15px; display: flex; gap: 6px; align-items: center; }
+  .tab .n { font-size: 12px; background: var(--surface2); border-radius: 6px; padding: 0 5px; color: var(--muted); }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tab.active .n { background: rgba(255,255,255,.2); color: #fff; }
+  .tab.late .n { color: var(--high); }
+
+  .searchrow { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 6px 6px 6px 14px; }
+  .searchrow input { flex: 1; border: 0; outline: none; background: none; min-width: 0; }
+  .searchrow .ibtn { width: 40px; height: 40px; border-radius: 50%; }
+  .searchrow .ibtn.on { background: var(--accent-soft); color: var(--accent); }
+  .filters { display: none; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .filters.show { display: flex; }
+  .fchip { padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; }
+  .fchip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+  .group { padding: 4px 14px; }
+  .ghead { display: flex; align-items: center; gap: 8px; padding: 14px 4px 8px; font-weight: 800; letter-spacing: .04em; font-size: 15px; user-select: none; cursor: pointer; }
+  .ghead .n { margin-left: auto; background: var(--surface2); padding: 2px 10px; border-radius: 999px; font-size: 13px; color: var(--muted); }
+  .ghead .car { transition: transform .15s; display: inline-block; font-size: 12px; }
+  .ghead.closed .car { transform: rotate(-90deg); }
+
+  .swipe { position: relative; margin-bottom: 10px; border-radius: 18px; overflow: hidden; }
+  .swipe .under { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; font-weight: 700; font-size: 14px; }
+  .swipe .under .l { color: var(--low); } .swipe .under .r { color: var(--mid); }
+  .card { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; grid-template-columns: 34px 1fr 28px; gap: 10px; align-items: start; touch-action: pan-y; transition: transform .18s; }
+  .chk { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--none); margin-top: 1px; display: grid; place-items: center; color: #fff; font-size: 14px; }
+  .chk.p-high { border-color: var(--high); } .chk.p-mid { border-color: var(--mid); } .chk.p-low { border-color: var(--low); }
+  .chk.on { background: var(--low); border-color: var(--low); }
+  .card .t { font-weight: 600; font-size: 16px; line-height: 1.3; }
+  .card.done .t { text-decoration: line-through; color: var(--muted); }
+  .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .pill { padding: 2px 8px; border-radius: 8px; background: var(--surface2); font-size: 12px; }
+  .pill.late { color: var(--high); background: color-mix(in srgb, var(--high) 15%, transparent); font-weight: 600; }
+  .pill.today { color: var(--accent); background: var(--accent-soft); }
+  .more { color: var(--muted); font-size: 20px; line-height: 1; padding-top: 2px; }
+  .empty { text-align: center; color: var(--muted); padding: 50px 30px; }
+  .empty .big { font-size: 44px; }
+
+  .fab-row { position: absolute; right: 16px; bottom: 22px; display: flex; gap: 14px; z-index: 6; }
+  .fab { width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; }
+  .fab.main { background: var(--accent); color: #fff; box-shadow: 0 10px 30px rgba(79,124,255,.45); }
+  .fab.mic { background: var(--surface); border: 1px solid var(--accent); font-size: 24px; }
+  .fab.mic.rec { background: var(--high); border-color: var(--high); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { transform: scale(1.08); } }
+
+  /* Toast */
+  .toast { position: absolute; left: 14px; right: 14px; bottom: 100px; background: var(--ok-bg); color: var(--ok); border-left: 4px solid var(--ok); border-radius: 18px; padding: 14px; z-index: 20; display: none; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  .toast.show { display: block; animation: up .2s ease; }
+  .toast .tr { display: flex; gap: 10px; align-items: flex-start; } .toast .tr span { flex: 1; line-height: 1.35; }
+  .toast .acts { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+  .toast .cd { background: rgba(0,0,0,.25); border-radius: 999px; padding: 4px 10px; font-size: 13px; color: var(--text); }
+  .toast .act { flex: 1; border: 1.5px solid var(--ok); border-radius: 12px; padding: 10px; color: var(--ok); font-weight: 700; }
+  @keyframes up { from { transform: translateY(20px); opacity: 0; } }
+
+  /* Bottom sheet */
+  .shade { position: absolute; inset: 0; background: rgba(0,0,0,.5); z-index: 30; display: none; }
+  .shade.show { display: block; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 92%; background: var(--surface); border-radius: 24px 24px 0 0; z-index: 31; transform: translateY(105%); transition: transform .22s ease; display: flex; flex-direction: column; }
+  .sheet.show { transform: none; }
+  .grab { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 8px auto 4px; flex: none; }
+  .sbody { padding: 8px 18px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  .stitle { font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; }
+  .inp { width: 100%; background: var(--surface2); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; outline: none; }
+  textarea.inp { min-height: 70px; resize: none; }
+  .lbl { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { padding: 9px 14px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--line); font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+  .chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .chip.p-high.on { border-color: var(--high); color: var(--high); background: color-mix(in srgb, var(--high) 14%, transparent); }
+  .chip.p-mid.on { border-color: var(--mid); color: var(--mid); background: color-mix(in srgb, var(--mid) 14%, transparent); }
+  .chip.p-low.on { border-color: var(--low); color: var(--low); background: color-mix(in srgb, var(--low) 14%, transparent); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .seg { display: flex; background: var(--surface2); border-radius: 12px; padding: 3px; }
+  .seg button { flex: 1; padding: 8px; border-radius: 9px; color: var(--muted); }
+  .seg button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .big-btn { width: 100%; padding: 15px; border-radius: 14px; background: var(--accent); color: #fff; font-weight: 700; font-size: 16px; }
+  .big-btn.ghost { background: var(--surface2); color: var(--text); }
+  .status-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .status-steps button { padding: 10px 4px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--line); font-size: 12.5px; }
+  .status-steps button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  .ci { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .ci.on span { text-decoration: line-through; color: var(--muted); }
+  .ci input { width: 20px; height: 20px; accent-color: var(--low); }
+  .prog { height: 6px; background: var(--surface2); border-radius: 99px; overflow: hidden; } .prog div { height: 100%; background: var(--low); }
+  .cm { background: var(--surface2); border-radius: 14px; padding: 10px 12px; margin-top: 8px; font-size: 14px; }
+  .cm b { font-size: 12.5px; } .cm small { color: var(--muted); margin-left: 6px; }
+  .add-line { display: flex; gap: 8px; } .add-line .inp { padding: 10px 12px; }
+  .add-line button { padding: 0 14px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  .parsed { font-size: 13px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; min-height: 18px; }
+  .parsed .pill { color: var(--accent); background: var(--accent-soft); }
+
+  /* Bot xabarlari (bildirishnomalar) */
+  .bot-msg { background: var(--surface2); border-radius: 16px 16px 16px 4px; padding: 12px 14px; font-size: 14.5px; line-height: 1.4; max-width: 92%; }
+  .bot-msg small { display: block; color: var(--muted); font-size: 11px; margin-top: 6px; text-align: right; }
+  .bot-kb { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; max-width: 92%; }
+  .bot-kb button { background: var(--accent-soft); color: var(--accent); border-radius: 10px; padding: 9px; font-size: 13.5px; font-weight: 600; }
+  .bot-kb button:disabled { opacity: .45; }
+  .menu-item { display: flex; align-items: center; gap: 12px; padding: 14px 4px; border-bottom: 1px solid var(--line); width: 100%; text-align: left; font-size: 15px; }
+  .menu-item.danger { color: var(--high); }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="tgbar"><span>✕</span><span>IT-Line Vazifalar</span><span class="sp"></span><span>⌄</span><span>⋮</span></div>
+
+  <div class="scroll" id="scroll">
+    <div class="head">
+      <div class="profile">
+        <div class="who" id="wsBtn">
+          <div class="ava" id="meAva"></div>
+          <div style="min-width:0"><b id="meName"></b><span class="ws" id="wsName"></span></div>
+          <span style="color:var(--muted)">⇆</span>
+        </div>
+        <button class="ibtn" id="bellBtn" title="Bildirishnomalar">🔔<span class="badge" id="bellBadge"></span></button>
+        <button class="ibtn" id="helpBtn" title="Yordam">🛟</button>
+        <button class="ibtn" id="setBtn" title="Sozlamalar">⚙️</button>
+      </div>
+      <div class="tabs" id="tabs"></div>
+      <div class="searchrow">
+        <span style="color:var(--muted)">🔍</span>
+        <input id="search" placeholder="Vazifani topish" />
+        <button class="ibtn" id="filterBtn" title="Filtr">⛛</button>
+        <button class="ibtn" id="sortBtn" title="Saralash">⇅</button>
+      </div>
+      <div class="filters" id="filters"></div>
+    </div>
+    <div id="list"></div>
+  </div>
+
+  <div class="fab-row">
+    <button class="fab mic" id="micBtn" title="Ovoz bilan qo'shish">🎤</button>
+    <button class="fab main" id="addBtn" title="Yangi vazifa">＋</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="shade" id="shade"></div>
+  <div class="sheet" id="sheet"><div class="grab"></div><div class="sbody" id="sbody"></div></div>
+</div>
+
+<script>
+/* ---------- Telegram WebApp ---------- */
+const TG = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData !== undefined && window.Telegram.WebApp.platform !== "unknown" ? window.Telegram.WebApp : null;
+if (TG) { document.body.classList.add("tg"); TG.ready(); TG.expand(); if (TG.colorScheme === "light") document.body.classList.add("light"); }
+const haptic = (k = "light") => { try { TG && TG.HapticFeedback.impactOccurred(k); } catch {} };
+const hapticOk = () => { try { TG && TG.HapticFeedback.notificationOccurred("success"); } catch {} };
+
+/* ---------- Ma'lumotlar (desktop prototip bilan bir xil format va kalit) ---------- */
+const ME = "u1";
+const USERS = {
+  u1: { name: "Yahyobek O'rinboyev", short: "YO", color: "#14b8a6", tg: "@Yahyohon_15" },
+  u2: { name: "Aziz Karimov", short: "AK", color: "#6366f1" },
+  u3: { name: "Dilnoza Rahimova", short: "DR", color: "#ec4899" },
+  u4: { name: "Sardor Tursunov", short: "ST", color: "#f59e0b" },
+  u5: { name: "Malika Yusupova", short: "MY", color: "#0ea5e9" },
+};
+const BOARDS = [
+  { id: "b1", name: "O'quv bo'limi" }, { id: "b2", name: "Marketing" }, { id: "b3", name: "Administratsiya" },
+];
+const WORKSPACES = [{ id: "w1", name: "IT-Line — Bosh filial" }, { id: "w2", name: "IT-Line — Yunusobod filiali" }];
+const COLUMNS = [{ id: "new", name: "Yangi" }, { id: "doing", name: "Jarayonda", wip: 3 }, { id: "review", name: "Tekshiruvda" }, { id: "done", name: "Bajarildi" }];
+const PRIO = { high: { name: "Dolzarb", rank: 0 }, mid: { name: "O'rta", rank: 1 }, low: { name: "Quyi", rank: 2 }, none: { name: "Yo'q", rank: 3 } };
+const PCOL = { high: "var(--high)", mid: "var(--mid)", low: "var(--low)", none: "var(--none)" };
+
+const DAY = 864e5;
+const sod = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const t0 = () => sod(new Date());
+const at = (days, h, m = 0) => { const d = t0(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.getTime(); };
+const uid = () => Math.random().toString(36).slice(2, 9);
+const KEY = "itline-tasks-v1";
+
+function seed() {
+  const t = o => ({ id: uid(), desc: "", tags: [], checklist: [], comments: [], log: [{ at: Date.now(), text: "Vazifa yaratildi" }], creator: "u2", created: Date.now(), start: null, end: null, allDay: false, estimate: 0, reminder: "ontime", repeat: "none", ...o });
+  return [
+    t({ board: "b3", title: "Bugungi davomatni tekshirish", status: "new", prio: "high", assignee: "u1", due: at(0, 10), estimate: 30, tags: ["davomat"], repeat: "daily" }),
+    t({ board: "b1", title: "Dekabr oyi dars jadvalini tayyorlash", status: "doing", prio: "high", assignee: "u2", due: at(1, 15), estimate: 120, tags: ["o'quv"],
+        checklist: [{ id: uid(), text: "Guruhlar ro'yxatini olish", done: true }, { id: uid(), text: "Xonalar bandligini tekshirish", done: true }, { id: uid(), text: "Jadvalni o'qituvchilar bilan kelishish", done: false }] }),
+    t({ board: "b1", title: "Frontend guruhi uchun oraliq imtihon", status: "new", prio: "mid", assignee: "u3", due: at(3, 11), estimate: 90, tags: ["imtihon"] }),
+    t({ board: "b2", title: "Instagram uchun yangi guruh e'loni", status: "review", prio: "mid", assignee: "u3", due: at(-1, 18), estimate: 60, tags: ["reklama"], creator: "u1" }),
+    t({ board: "b2", title: "Ota-onalar uchun davomat va baholar boti — g'oyani muhokama qilish", status: "new", prio: "low", assignee: "u1", due: at(5, 14), estimate: 45, tags: ["bot"],
+        checklist: [{ id: uid(), text: "Formatni tanlash: bot, mini app yoki veb-sayt", done: false }, { id: uid(), text: "Funksiyalar ro'yxati", done: false }] }),
+    t({ board: "b3", title: "Kompyuter xonasidagi printerni ta'mirlatish", status: "doing", prio: "low", assignee: "u4", due: at(2, 12), estimate: 40 }),
+    t({ board: "b1", title: "Yangi mentorlar uchun o'quv qo'llanma", status: "done", prio: "mid", assignee: "u5", due: at(-2, 17), estimate: 180 }),
+    t({ board: "b2", title: "Ochiq eshiklar kuni uchun banner", status: "doing", prio: "high", assignee: "u5", due: at(0, 17), estimate: 90, tags: ["dizayn"] }),
+    t({ board: "b3", title: "Oylik to'lovlar hisobotini tayyorlash", status: "new", prio: "none", assignee: "u4", due: null, tags: ["to'lov"] }),
+  ];
+}
+function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }
+let state = load() || { tasks: seed(), board: "all", view: "board", tab: "active", dark: false };
+const ui = { tab: "active", sort: "due", filters: { prio: null, board: null }, closed: {}, ws: "w1", light: document.body.classList.contains("light") };
+let notes = []; // bot xabarlari
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+/* ---------- Yordamchilar ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const isLate = t => t.due && t.status !== "done" && t.due < Date.now();
+const isToday = t => t.due && sod(t.due).getTime() === t0().getTime();
+const hhmm = d => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+const MON = ["yan", "fev", "mar", "apr", "may", "iyun", "iyul", "avg", "sen", "okt", "noy", "dek"];
+const fmtMin = m => !m ? "" : m >= 60 ? `${Math.floor(m / 60)}s${m % 60 ? " " + m % 60 + "d" : ""}` : `${m}d`;
+function fmtDue(t) {
+  if (!t.due) return "";
+  const d = new Date(t.due), diff = Math.round((sod(d) - t0()) / DAY);
+  const day = diff === 0 ? "Bugun" : diff === 1 ? "Ertaga" : diff === -1 ? "Kecha" : `${d.getDate()}-${MON[d.getMonth()]}`;
+  if (t.start && t.end) return `${day}, ${hhmm(new Date(t.start))}–${hhmm(new Date(t.end))}`;
+  return t.allDay ? day : `${day}, ${hhmm(d)}`;
+}
+const ava = (u, sm) => `<span class="ava ${sm ? "sm" : ""}" style="background:${USERS[u].color}">${USERS[u].short}</span>`;
+const flag = p => `<svg width="15" height="15" viewBox="0 0 24 24" fill="${PCOL[p]}" style="vertical-align:-2px"><path d="M5 21V4h11l-1.5 4L16 12H7v9z"/></svg>`;
+const log = (t, text) => t.log.unshift({ at: Date.now(), text });
+function botSay(text, task, kb = true) { notes.unshift({ id: uid(), at: Date.now(), text, task: task && task.id, kb, read: false }); renderBell(); }
+
+function setStatus(t, s, quiet) {
+  if (t.status === s) return true;
+  const col = COLUMNS.find(c => c.id === s);
+  if (col.wip && state.tasks.filter(x => x.status === s && x.assignee === t.assignee && x.id !== t.id).length >= col.wip) {
+    showToast(`"${col.name}" ustunida ${USERS[t.assignee].name}da allaqachon ${col.wip} ta vazifa bor.`); haptic("heavy"); return false;
+  }
+  log(t, `Holat: ${COLUMNS.find(c => c.id === t.status).name} → ${col.name}`);
+  t.status = s;
+  if (s === "done") { hapticOk(); if (!quiet && t.creator !== ME) botSay(`✅ <b>${esc(t.title)}</b> bajarildi.\n${esc(USERS[t.creator].name)}ga xabar yuborildi.`, t, false); }
+  return true;
+}
+
+/* ---------- Ro'yxat ---------- */
+function filtered(tab = ui.tab) {
+  const q = $("#search").value.trim().toLowerCase();
+  const f = ui.filters;
+  return state.tasks.filter(t => {
+    if (q && !(t.title + " " + t.tags.join(" ") + " " + USERS[t.assignee].name).toLowerCase().includes(q)) return false;
+    if (f.prio && t.prio !== f.prio) return false;
+    if (f.board && t.board !== f.board) return false;
+    if (tab === "active") return t.status !== "done";
+    if (tab === "mine") return t.assignee === ME && t.status !== "done";
+    if (tab === "today") return isToday(t) && t.status !== "done";
+    if (tab === "late") return isLate(t);
+    if (tab === "done") return t.status === "done";
+    return true;
+  }).sort(ui.sort === "prio"
+    ? (a, b) => PRIO[a.prio].rank - PRIO[b.prio].rank || (a.due || 9e15) - (b.due || 9e15)
+    : (a, b) => (a.due || 9e15) - (b.due || 9e15) || PRIO[a.prio].rank - PRIO[b.prio].rank);
+}
+
+function render() {
+  $("#meAva").outerHTML = `<div class="ava" id="meAva" style="background:var(--accent-soft);color:var(--accent)">${USERS[ME].short}</div>`;
+  $("#meName").textContent = USERS[ME].tg;
+  $("#wsName").textContent = WORKSPACES.find(w => w.id === ui.ws).name;
+  const tabs = [["active", "Faol"], ["mine", "Mening"], ["today", "Bugun"], ["late", "Kechikkan"], ["done", "Bajarilgan"]];
+  $("#tabs").innerHTML = tabs.map(([id, n]) => {
+    const c = filtered(id).length;
+    return `<button class="tab ${ui.tab === id ? "active" : ""} ${id === "late" && c ? "late" : ""}" data-tab="${id}">${n}${c && id !== "done" ? `<span class="n">${c}</span>` : ""}</button>`;
+  }).join("");
+  const f = ui.filters;
+  $("#filters").innerHTML =
+    Object.entries(PRIO).filter(([k]) => k !== "none").map(([k, p]) => `<button class="fchip ${f.prio === k ? "on" : ""}" data-fp="${k}">${flag(k)} ${p.name}</button>`).join("") +
+    BOARDS.map(b => `<button class="fchip ${f.board === b.id ? "on" : ""}" data-fb="${b.id}">${esc(b.name)}</button>`).join("");
+  $("#filterBtn").classList.toggle("on", !!(f.prio || f.board) || $("#filters").classList.contains("show"));
+  $("#sortBtn").classList.toggle("on", ui.sort === "prio");
+
+  const tasks = filtered();
+  if (!tasks.length) {
+    $("#list").innerHTML = `<div class="empty"><div class="big">${ui.tab === "late" ? "🎉" : "🗂"}</div><p>${ui.tab === "late" ? "Kechikkan vazifa yo'q. Zo'r!" : "Bu yerda hozircha vazifa yo'q."}</p><p style="font-size:13px">＋ tugmasini bosing yoki 🎤 bilan ayting</p></div>`;
+  } else {
+    $("#list").innerHTML = COLUMNS.map(c => {
+      const items = tasks.filter(t => t.status === c.id);
+      if (!items.length) return "";
+      const closed = ui.closed[c.id];
+      return `<div class="group"><div class="ghead ${closed ? "closed" : ""}" data-g="${c.id}"><span class="car">⌄</span>${c.name.toUpperCase()}<span class="n">${items.length}</span></div>
+        ${closed ? "" : items.map(cardHtml).join("")}</div>`;
+    }).join("");
+    bindSwipe();
+  }
+  renderBell();
+  save();
+}
+function cardHtml(t) {
+  const d = t.checklist.filter(c => c.done).length;
+  return `<div class="swipe"><div class="under"><span class="l">✓ Bajarildi</span><span class="r">Ertaga →</span></div>
+    <div class="card ${t.status === "done" ? "done" : ""}" data-id="${t.id}">
+      <button class="chk p-${t.prio} ${t.status === "done" ? "on" : ""}" data-chk="${t.id}">${t.status === "done" ? "✓" : ""}</button>
+      <div>
+        <div class="t">${esc(t.title)}</div>
+        <div class="meta">${ava(t.assignee, true)} ${esc(USERS[t.assignee].name)}</div>
+        <div class="meta">
+          ${t.prio !== "none" ? `<span>${flag(t.prio)}</span>` : ""}
+          ${t.due ? `<span class="pill ${isLate(t) ? "late" : isToday(t) ? "today" : ""}">📅 ${fmtDue(t)}</span>` : ""}
+          ${t.estimate ? `<span class="pill">⏱ ${fmtMin(t.estimate)}</span>` : ""}
+          ${t.checklist.length ? `<span class="pill">☑ ${d}/${t.checklist.length}</span>` : ""}
+          ${t.comments.length ? `<span class="pill">💬 ${t.comments.length}</span>` : ""}
+          ${t.repeat !== "none" ? `<span class="pill">🔁</span>` : ""}
+        </div>
+      </div>
+      <button class="more" data-more="${t.id}">⋯</button>
+    </div></div>`;
+}
+
+/* Surish: o'ngga — bajarildi, chapga — ertaga ko'chirish */
+function bindSwipe() {
+  document.querySelectorAll(".card").forEach(el => {
+    let x0 = null, y0 = null, dx = 0, moved = false;
+    el.addEventListener("pointerdown", e => { if (e.target.closest("button")) return; x0 = e.clientX; y0 = e.clientY; dx = 0; moved = false; el.style.transition = "none"; });
+    el.addEventListener("pointermove", e => {
+      if (x0 === null) return;
+      dx = e.clientX - x0;
+      if (!moved && Math.abs(e.clientY - y0) > 12 && Math.abs(dx) < 12) { x0 = null; el.style.transform = ""; return; }
+      if (Math.abs(dx) > 8) { moved = true; el.setPointerCapture(e.pointerId); el.style.transform = `translateX(${Math.max(-140, Math.min(140, dx))}px)`; }
+    });
+    const end = () => {
+      if (x0 === null) return;
+      el.style.transition = ""; el.style.transform = ""; x0 = null;
+      const t = state.tasks.find(x => x.id === el.dataset.id);
+      if (!moved) { openTask(t.id); return; }
+      if (dx > 90) { if (setStatus(t, t.status === "done" ? "new" : "done")) { haptic("medium"); showToast(`✓ "${t.title}" bajarildi`, { label: "Bekor qilish", fn: () => { setStatus(t, "new", true); render(); } }); } render(); }
+      else if (dx < -90) { postpone(t); }
+    };
+    el.addEventListener("pointerup", end); el.addEventListener("pointercancel", () => { x0 = null; el.style.transform = ""; });
+  });
+}
+function postpone(t) {
+  const prev = { due: t.due, start: t.start, end: t.end };
+  const base = t.due ? new Date(t.due) : (() => { const d = new Date(); d.setHours(18, 0, 0, 0); return d; })();
+  const nd = new Date(t0().getTime() + DAY); nd.setHours(base.getHours(), base.getMinutes());
+  const shift = nd.getTime() - (t.due || nd.getTime());
+  t.due = nd.getTime(); if (t.start) { t.start += shift; t.end += shift; }
+  t.escalated = false; log(t, `Muddat ertaga ko'chirildi: ${fmtDue(t)}`); haptic();
+  render();
+  showToast(`→ Ertaga ko'chirildi: ${fmtDue(t)}`, { label: "Bekor qilish", fn: () => { Object.assign(t, prev); render(); } });
+}
+
+/* ---------- Toast ---------- */
+let toastTimer;
+function showToast(text, action, secs = action ? 5 : 3) {
+  const el = $("#toast");
+  clearInterval(toastTimer);
+  let left = secs;
+  const icon = /^[\p{L}\p{N}"«]/u.test(text) ? "✓" : "";
+  el.innerHTML = `<div class="tr">${icon ? `<span>${icon}</span>` : ""}<span>${esc(text)}</span><button id="tClose" style="color:var(--ok)">✕</button></div>
+    ${action ? `<div class="acts"><span class="cd" id="tCd">${left}s</span><button class="act" id="tAct">${esc(action.label)}</button></div>` : ""}`;
+  el.classList.add("show");
+  $("#tClose").onclick = () => { el.classList.remove("show"); clearInterval(toastTimer); };
+  if (action) $("#tAct").onclick = () => { el.classList.remove("show"); clearInterval(toastTimer); action.fn(); };
+  toastTimer = setInterval(() => { left--; if ($("#tCd")) $("#tCd").textContent = left + "s"; if (left <= 0) { el.classList.remove("show"); clearInterval(toastTimer); } }, 1000);
+}
+
+/* ---------- Bottom sheet ---------- */
+function openSheet(html, bind) {
+  $("#sbody").innerHTML = html; bind && bind();
+  $("#sheet").classList.add("show"); $("#shade").classList.add("show");
+  if (TG) { TG.BackButton.show(); TG.BackButton.onClick(closeSheet); }
+}
+function closeSheet() {
+  $("#sheet").classList.remove("show"); $("#shade").classList.remove("show");
+  if (TG) { TG.BackButton.hide(); TG.BackButton.offClick(closeSheet); TG.MainButton.hide(); }
+  render();
+}
+$("#shade").onclick = closeSheet;
+/* Pastga tortib yopish */
+(() => { let y0 = null; $("#sheet").addEventListener("touchstart", e => { if ($("#sbody").scrollTop <= 0) y0 = e.touches[0].clientY; }, { passive: true });
+  $("#sheet").addEventListener("touchend", e => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 90) closeSheet(); y0 = null; }); })();
+
+/* ---------- Tez yozish tahlili ---------- */
+function parseQuick(text) {
+  const t = { title: text, prio: null, tags: [], assignee: null, due: null, estimate: 0 };
+  const take = (re, fn) => { t.title = t.title.replace(re, (...m) => { const keep = fn(...m); return typeof keep === "string" ? keep : " "; }); };
+  let day = null, time = null;
+  take(/\b(bugun|ertaga|indinga)\b/gi, (_, d) => { day = { bugun: 0, ertaga: 1, indinga: 2 }[d.toLowerCase()]; });
+  take(/!(dolzarb|yuqori|orta|o'rta|o‘rta|quyi|past)\b/gi, (_, p) => { p = p.toLowerCase(); t.prio = /dolzarb|yuqori/.test(p) ? "high" : /quyi|past/.test(p) ? "low" : "mid"; });
+  take(/\b(dolzarb)\b/gi, () => { t.prio = t.prio || "high"; });
+  take(/@([\wʻ'’‘]+)/g, (_, n) => { const h = Object.entries(USERS).find(([, u]) => u.name.toLowerCase().startsWith(n.toLowerCase())); if (h) t.assignee = h[0]; });
+  take(/\b([A-Z][a-z]+)ga\b/g, (m, n) => { const h = Object.entries(USERS).find(([, u]) => u.name.split(" ")[0] === n); if (!h) return m; t.assignee = h[0]; });
+  take(/#([\wʻ'’‘-]+)/g, (_, g) => t.tags.push(g));
+  take(/~(\d+)\s*(s|soat|d|daq)?\b/gi, (_, n, u) => { t.estimate = /^s/i.test(u || "s") ? +n * 60 : +n; });
+  take(/\b(?:soat\s*)?([01]?\d|2[0-3])[:.]([0-5]\d)\b/g, (_, h, m) => { time = [+h, +m]; });
+  take(/\bsoat\s+([01]?\d|2[0-3])\s*(da)?\b/gi, (_, h) => { let H = +h; if (H < 8) H += 12; time = [H, 0]; });
+  if (day !== null || time) { const [h, m] = time || [18, 0]; t.due = at(day ?? 0, h, m); }
+  t.title = t.title.replace(/\b(topshir|topshiring)\b/gi, "").replace(/\s+/g, " ").trim().replace(/^[,.\s]+|[,.\s]+$/g, "");
+  if (t.title) t.title = t.title[0].toUpperCase() + t.title.slice(1);
+  return t;
+}
+
+/* ---------- Yangi vazifa ---------- */
+function openNew(prefill = "") {
+  const d = { prio: "none", assignee: ME, board: "b1", dayKey: null, time: "", estimate: 0 };
+  const dayChips = [["today", "☀️ Bugun"], ["tomorrow", "🌅 Ertaga"], ["week", "📆 +7 kun"], ["eve", "🌙 Kechqurun"]];
+  const html = () => `
+    <div class="stitle">Yangi vazifa <button id="xS" style="color:var(--muted)">✕</button></div>
+    <div><input class="inp" id="nTitle" placeholder="Masalan: ertaga 15:00 jadval tayyorlash @Aziz !dolzarb" value="${esc(prefill)}" autocomplete="off" />
+      <div class="parsed" id="parsed" style="margin-top:6px"></div></div>
+    <div><div class="lbl">Ustuvorlik</div><div class="chips">
+      ${["high", "mid", "low", "none"].map(k => `<button class="chip p-${k} ${d.prio === k ? "on" : ""}" data-np="${k}">${flag(k)} ${PRIO[k].name}</button>`).join("")}</div></div>
+    <div><div class="lbl">Mas'ul</div><div class="chips">
+      ${Object.entries(USERS).map(([k, u]) => `<button class="chip ${d.assignee === k ? "on" : ""}" data-na="${k}">${ava(k, true)} ${k === ME ? "Men" : esc(u.name.split(" ")[0])}</button>`).join("")}</div></div>
+    <div><div class="lbl">Muddat</div><div class="chips">
+      ${dayChips.map(([k, n]) => `<button class="chip ${d.dayKey === k ? "on" : ""}" data-nd="${k}">${n}</button>`).join("")}</div>
+      <div class="row2" style="margin-top:8px"><input class="inp" type="time" id="nTime" value="${d.time}" /><select class="inp" id="nEst">
+        ${[0, 15, 30, 45, 60, 90, 120, 180, 240].map(m => `<option value="${m}" ${m === d.estimate ? "selected" : ""}>⏱ ${m ? fmtMin(m) : "Taxminiy vaqt"}</option>`).join("")}</select></div></div>
+    <div><div class="lbl">Bo'lim</div><div class="chips">
+      ${BOARDS.map(b => `<button class="chip ${d.board === b.id ? "on" : ""}" data-nb="${b.id}">${esc(b.name)}</button>`).join("")}</div></div>
+    <button class="big-btn" id="nSave">Vazifa qo'shish</button>`;
+  const keep = () => { prefill = $("#nTitle").value; d.time = $("#nTime").value; d.estimate = +$("#nEst").value; };
+  const bind = () => {
+    $("#xS").onclick = closeSheet;
+    const showParsed = () => {
+      const p = parseQuick($("#nTitle").value);
+      $("#parsed").innerHTML = [p.due && `📅 ${fmtDue({ due: p.due })}`, p.assignee && `👤 ${USERS[p.assignee].name}`, p.prio && `${PRIO[p.prio].name}`, ...p.tags.map(g => "#" + g), p.estimate && `⏱ ${fmtMin(p.estimate)}`]
+        .filter(Boolean).map(x => `<span class="pill">${esc(x)}</span>`).join("");
+    };
+    $("#nTitle").oninput = showParsed; showParsed();
+    $("#nTitle").onkeydown = e => e.key === "Enter" && $("#nSave").click();
+    const re = () => { keep(); $("#sbody").innerHTML = html(); bind(); };
+    document.querySelectorAll("[data-np]").forEach(b => b.onclick = () => { d.prio = b.dataset.np; haptic(); re(); });
+    document.querySelectorAll("[data-na]").forEach(b => b.onclick = () => { d.assignee = b.dataset.na; haptic(); re(); });
+    document.querySelectorAll("[data-nb]").forEach(b => b.onclick = () => { d.board = b.dataset.nb; haptic(); re(); });
+    document.querySelectorAll("[data-nd]").forEach(b => b.onclick = () => { d.dayKey = d.dayKey === b.dataset.nd ? null : b.dataset.nd; if (d.dayKey === "eve") $("#nTime").value = "19:00"; haptic(); re(); });
+    $("#nSave").onclick = () => {
+      keep();
+      const p = parseQuick(prefill);
+      if (!p.title) { $("#nTitle").focus(); haptic("heavy"); return; }
+      let due = p.due;
+      if (!due && (d.dayKey || d.time)) {
+        const off = { today: 0, eve: 0, tomorrow: 1, week: 7 }[d.dayKey] ?? 0;
+        const [h, m] = (d.time || (d.dayKey === "eve" ? "19:00" : "18:00")).split(":");
+        due = at(off, +h, +m);
+      }
+      const task = { id: uid(), board: d.board, status: "new", desc: "", checklist: [], comments: [], creator: ME, created: Date.now(), start: null, end: null, allDay: false, reminder: "ontime", repeat: "none",
+        log: [{ at: Date.now(), text: "Vazifa yaratildi (Mini App)" }], title: p.title, tags: p.tags, prio: p.prio || d.prio, assignee: p.assignee || d.assignee, due, estimate: p.estimate || d.estimate };
+      state.tasks.push(task);
+      hapticOk();
+      if (task.assignee !== ME) botSay(`🆕 <b>${esc(USERS[task.assignee].name)}</b>ga vazifa yuborildi:\n«${esc(task.title)}»`, task, false);
+      prefill = ""; closeSheet();
+      if (!task.due) showToast("Vazifa tayyor. Muddat qo'shsangiz, bot vaqtida eslatadi.", { label: "Muddat qo'shish", fn: () => openTask(task.id, true) });
+      else showToast(`Qo'shildi · ${fmtDue(task)} · ${USERS[task.assignee].name}`);
+    };
+    if (TG) { TG.MainButton.setText("Vazifa qo'shish"); TG.MainButton.show(); TG.MainButton.offClick(saveViaMain); TG.MainButton.onClick(saveViaMain); }
+  };
+  openSheet(html(), bind);
+  setTimeout(() => $("#nTitle") && $("#nTitle").focus(), 250);
+}
+function saveViaMain() { $("#nSave") && $("#nSave").click(); }
+
+/* ---------- Vazifa tafsilotlari ---------- */
+function openTask(id, focusDate) {
+  const t = state.tasks.find(x => x.id === id); if (!t) return;
+  const dateBox = () => {
+    const d = t.due ? new Date(t.due) : null;
+    const iso = d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : "";
+    return `<div id="dateBox"><div class="lbl">Muddat</div>
+      <div class="seg" style="margin-bottom:8px"><button class="${t.start ? "" : "on"}" data-dm="date">Sana</button><button class="${t.start ? "on" : ""}" data-dm="dur">Davomiylik</button></div>
+      <div class="chips" style="margin-bottom:8px">
+        <button class="chip" data-qd="0">☀️ Bugun</button><button class="chip" data-qd="1">🌅 Ertaga</button><button class="chip" data-qd="7">📆 +7</button><button class="chip" data-qd="eve">🌙 Kechqurun</button>
+      </div>
+      ${t.start ? `
+        <div class="row2"><input class="inp" type="date" id="dD" value="${iso}"/><span></span></div>
+        <div class="row2" style="margin-top:8px"><input class="inp" type="time" id="dS" value="${hhmm(new Date(t.start))}"/><input class="inp" type="time" id="dE" value="${hhmm(new Date(t.end))}"/></div>
+        <div style="font-size:12px;color:var(--muted);margin-top:6px">Toshkent, GMT+5 · ${fmtMin(Math.round((t.end - t.start) / 6e4))}</div>`
+      : `<div class="row2"><input class="inp" type="date" id="dD" value="${iso}"/><input class="inp" type="time" id="dT" value="${d && !t.allDay ? hhmm(d) : ""}"/></div>`}
+      <div class="row2" style="margin-top:8px">
+        <select class="inp" id="dRem">${[["none", "🔕 Eslatmasiz"], ["ontime", "⏰ O'z vaqtida"], ["15m", "⏰ 15 daq oldin"], ["1h", "⏰ 1 soat oldin"], ["1d", "⏰ 1 kun oldin"]].map(([k, n]) => `<option value="${k}" ${t.reminder === k ? "selected" : ""}>${n}</option>`).join("")}</select>
+        <select class="inp" id="dRep">${[["none", "Takrorlanmaydi"], ["daily", "🔁 Har kuni"], ["weekdays", "🔁 Ish kunlari"], ["weekly", "🔁 Har hafta"], ["monthly", "🔁 Har oy"]].map(([k, n]) => `<option value="${k}" ${t.repeat === k ? "selected" : ""}>${n}</option>`).join("")}</select>
+      </div></div>`;
+  };
+  const html = () => {
+    const d = t.checklist.filter(c => c.done).length;
+    return `
+    <div class="stitle"><span style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted)">${flag(t.prio)} ${esc(BOARDS.find(b => b.id === t.board).name)}</span>
+      <span><button id="tMenu" style="color:var(--muted);font-size:20px;padding:0 8px">⋯</button><button id="xS" style="color:var(--muted)">✕</button></span></div>
+    <textarea class="inp" id="tTitle" style="font-size:18px;font-weight:700;min-height:0" rows="2">${esc(t.title)}</textarea>
+    <textarea class="inp" id="tDesc" placeholder="Tavsif qo'shing...">${esc(t.desc)}</textarea>
+    <div><div class="lbl">Holat</div><div class="status-steps">${COLUMNS.map(c => `<button class="${t.status === c.id ? "on" : ""}" data-st="${c.id}">${c.name}</button>`).join("")}</div></div>
+    <div><div class="lbl">Ustuvorlik</div><div class="chips">${["high", "mid", "low", "none"].map(k => `<button class="chip p-${k} ${t.prio === k ? "on" : ""}" data-tp="${k}">${flag(k)} ${PRIO[k].name}</button>`).join("")}</div></div>
+    <div><div class="lbl">Mas'ul</div><div class="chips">${Object.entries(USERS).map(([k, u]) => `<button class="chip ${t.assignee === k ? "on" : ""}" data-ta="${k}">${ava(k, true)} ${k === ME ? "Men" : esc(u.name.split(" ")[0])}</button>`).join("")}</div></div>
+    ${dateBox()}
+    <div><div class="lbl">Taxminiy vaqt</div><div class="chips">${[15, 30, 60, 90, 120, 240].map(m => `<button class="chip ${t.estimate === m ? "on" : ""}" data-te="${m}">${fmtMin(m)}</button>`).join("")}</div></div>
+    <div><div class="lbl">Checklist ${t.checklist.length ? `· ${d}/${t.checklist.length}` : ""}</div>
+      ${t.checklist.length ? `<div class="prog"><div style="width:${Math.round(d / t.checklist.length * 100)}%"></div></div>` : ""}
+      ${t.checklist.map(c => `<label class="ci ${c.done ? "on" : ""}"><input type="checkbox" data-ci="${c.id}" ${c.done ? "checked" : ""}/><span>${esc(c.text)}</span></label>`).join("")}
+      <div class="add-line" style="margin-top:8px"><input class="inp" id="ciIn" placeholder="+ Qadam qo'shish"/><button id="ciAdd">＋</button></div></div>
+    <div><div class="lbl">Izohlar</div>
+      ${t.comments.map(c => `<div class="cm"><b>${esc(USERS[c.user].name)}</b><small>${new Date(c.at).toLocaleString("uz-UZ", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" })}</small><div>${esc(c.text)}</div></div>`).join("")}
+      <div class="add-line" style="margin-top:8px"><input class="inp" id="cmIn" placeholder="Izoh yozing..."/><button id="cmAdd">➤</button></div></div>
+    <div style="font-size:12px;color:var(--muted)">${t.log.slice(0, 4).map(l => `• ${esc(l.text)}`).join("<br>")}</div>`;
+  };
+  const re = () => { const sc = $("#sbody").scrollTop; $("#sbody").innerHTML = html(); bind(); $("#sbody").scrollTop = sc; save(); };
+  const bind = () => {
+    $("#xS").onclick = closeSheet;
+    $("#tMenu").onclick = () => openMenu(t);
+    $("#tTitle").onchange = e => { t.title = e.target.value.trim() || t.title; log(t, "Sarlavha o'zgartirildi"); save(); };
+    $("#tDesc").onchange = e => { t.desc = e.target.value; save(); };
+    document.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { if (setStatus(t, b.dataset.st)) haptic(); re(); });
+    document.querySelectorAll("[data-tp]").forEach(b => b.onclick = () => { t.prio = b.dataset.tp; log(t, `Ustuvorlik: ${PRIO[t.prio].name}`); haptic(); re(); });
+    document.querySelectorAll("[data-ta]").forEach(b => b.onclick = () => {
+      t.assignee = b.dataset.ta; log(t, `Mas'ul: ${USERS[t.assignee].name}`); haptic();
+      if (t.assignee !== ME) botSay(`🆕 <b>${esc(USERS[t.assignee].name)}</b>ga vazifa yuborildi:\n«${esc(t.title)}»`, t, false);
+      re();
+    });
+    document.querySelectorAll("[data-te]").forEach(b => b.onclick = () => { t.estimate = +b.dataset.te; haptic(); re(); });
+    document.querySelectorAll("[data-dm]").forEach(b => b.onclick = () => {
+      if (b.dataset.dm === "dur" && !t.start) { const base = t.due ? sod(t.due) : t0(); t.start = base.getTime() + 13 * 36e5; t.end = base.getTime() + 14 * 36e5; t.due = t.end; t.estimate = 60; }
+      if (b.dataset.dm === "date" && t.start) { t.start = t.end = null; }
+      re();
+    });
+    document.querySelectorAll("[data-qd]").forEach(b => b.onclick = () => {
+      const q = b.dataset.qd, off = q === "eve" ? 0 : +q;
+      const cur = t.due ? new Date(t.due) : null;
+      const h = q === "eve" ? 19 : cur && !t.allDay ? cur.getHours() : 18, m = q === "eve" ? 0 : cur && !t.allDay ? cur.getMinutes() : 0;
+      const nd = at(off, h, m);
+      if (t.start) { const len = t.end - t.start; t.start = nd; t.end = nd + len; t.due = t.end; } else { t.due = nd; t.allDay = false; }
+      t.escalated = false; log(t, `Muddat: ${fmtDue(t)}`); haptic(); re();
+      showToast(`📅 ${fmtDue(t)} · bot ${t.reminder === "none" ? "eslatmaydi" : "vaqtida eslatadi"}`);
+    });
+    const applyDate = () => {
+      const D = $("#dD").value; if (!D) return;
+      if (t.start) {
+        const s = new Date(`${D}T${$("#dS").value || "09:00"}`), e = new Date(`${D}T${$("#dE").value || "10:00"}`);
+        if (e <= s) { showToast("Tugash vaqti boshlanishdan keyin bo'lsin"); return; }
+        t.start = s.getTime(); t.end = e.getTime(); t.due = t.end; t.estimate = Math.round((e - s) / 6e4);
+      } else {
+        const T = $("#dT").value; t.due = new Date(`${D}T${T || "23:59"}`).getTime(); t.allDay = !T;
+      }
+      t.escalated = false; log(t, `Muddat: ${fmtDue(t)}`); re();
+    };
+    ["#dD", "#dT", "#dS", "#dE"].forEach(s => $(s) && ($(s).onchange = applyDate));
+    $("#dRem").onchange = e => { t.reminder = e.target.value; save(); };
+    $("#dRep").onchange = e => { t.repeat = e.target.value; re(); };
+    document.querySelectorAll("[data-ci]").forEach(cb => cb.onchange = () => {
+      t.checklist.find(c => c.id === cb.dataset.ci).done = cb.checked; haptic();
+      if (t.checklist.every(c => c.done) && (t.status === "new" || t.status === "doing")) {
+        setStatus(t, "review", true); log(t, "⚡ Checklist to'ldi — \"Tekshiruvda\"ga o'tdi"); showToast("⚡ Checklist to'ldi — vazifa \"Tekshiruvda\"ga o'tdi");
+      }
+      re();
+    });
+    const addCi = () => { const v = $("#ciIn").value.trim(); if (v) { t.checklist.push({ id: uid(), text: v, done: false }); re(); $("#ciIn").focus(); } };
+    $("#ciAdd").onclick = addCi; $("#ciIn").onkeydown = e => e.key === "Enter" && addCi();
+    const addCm = () => { const v = $("#cmIn").value.trim(); if (v) { t.comments.push({ user: ME, text: v, at: Date.now() }); log(t, "Izoh qo'shildi"); re(); } };
+    $("#cmAdd").onclick = addCm; $("#cmIn").onkeydown = e => e.key === "Enter" && addCm();
+  };
+  openSheet(html(), bind);
+  if (focusDate) setTimeout(() => $("#dateBox") && $("#dateBox").scrollIntoView({ behavior: "smooth", block: "center" }), 250);
+}
+
+function openMenu(t) {
+  openSheet(`
+    <div class="stitle">${esc(t.title)}</div>
+    <button class="menu-item" id="mDone">✅ ${t.status === "done" ? "Qayta ochish" : "Bajarildi deb belgilash"}</button>
+    <button class="menu-item" id="mTom">→ Ertaga ko'chirish</button>
+    <button class="menu-item" id="mDup">⧉ Nusxa olish</button>
+    <button class="menu-item" id="mShare">↗ Telegram chatga ulashish</button>
+    <button class="menu-item danger" id="mDel">🗑 O'chirish</button>
+    <button class="big-btn ghost" id="mBack">Orqaga</button>`, () => {
+    $("#mDone").onclick = () => { setStatus(t, t.status === "done" ? "new" : "done"); closeSheet(); };
+    $("#mTom").onclick = () => { closeSheet(); postpone(t); };
+    $("#mDup").onclick = () => { const c = JSON.parse(JSON.stringify(t)); Object.assign(c, { id: uid(), title: t.title + " (nusxa)", status: "new", created: Date.now(), log: [{ at: Date.now(), text: "Nusxa olindi" }] }); state.tasks.push(c); closeSheet(); showToast("Nusxa yaratildi"); };
+    $("#mShare").onclick = () => {
+      const txt = `📌 ${t.title}\n👤 ${USERS[t.assignee].name}\n${t.due ? "📅 " + fmtDue(t) + "\n" : ""}🚩 ${PRIO[t.prio].name}`;
+      if (TG && TG.switchInlineQuery) { try { TG.switchInlineQuery(t.title, ["users", "groups"]); return; } catch {} }
+      navigator.clipboard && navigator.clipboard.writeText(txt); closeSheet(); showToast("Vazifa matni nusxalandi — chatga joylashtiring");
+    };
+    $("#mDel").onclick = () => {
+      const idx = state.tasks.indexOf(t); state.tasks.splice(idx, 1); closeSheet();
+      showToast("Vazifa o'chirildi", { label: "Qaytarish", fn: () => { state.tasks.splice(idx, 0, t); render(); } });
+    };
+    $("#mBack").onclick = () => openTask(t.id);
+  });
+}
+
+/* ---------- Bildirishnomalar: botdan kelgan xabarlar ---------- */
+function seedNotes() {
+  const mine = state.tasks.filter(t => t.assignee === ME && t.status !== "done");
+  mine.slice(0, 2).forEach((t, i) => notes.push({ id: uid(), at: Date.now() - (i + 1) * 36e5, task: t.id, kb: true, read: false,
+    text: `🆕 Sizga yangi vazifa:\n<b>${esc(t.title)}</b>\n👤 ${esc(USERS[t.creator].name)} · 🚩 ${PRIO[t.prio].name}${t.due ? `\n📅 ${fmtDue(t)}` : ""}` }));
+  state.tasks.filter(isLate).slice(0, 1).forEach(t => notes.unshift({ id: uid(), at: Date.now() - 6e5, task: t.id, kb: false, read: false,
+    text: `⏰ Muddat o'tdi: <b>${esc(t.title)}</b>\nMas'ul: ${esc(USERS[t.assignee].name)}. Ustuvorlik "Dolzarb"ga ko'tarildi.` }));
+  notes.push({ id: uid(), at: t0().getTime() + 8 * 36e5, kb: false, read: false,
+    text: `☀️ Xayrli tong! Bugun sizda <b>${state.tasks.filter(t => t.assignee === ME && isToday(t) && t.status !== "done").length}</b> ta vazifa bor, kechikkan: <b>${state.tasks.filter(t => t.assignee === ME && isLate(t)).length}</b>.` });
+}
+function renderBell() { const n = notes.filter(x => !x.read).length; $("#bellBadge").style.display = n ? "grid" : "none"; $("#bellBadge").textContent = n; }
+function openBell() {
+  notes.forEach(n => n.read = true);
+  const html = () => `<div class="stitle">🤖 IT-Line bot <button id="xS" style="color:var(--muted)">✕</button></div>
+    <div style="font-size:13px;color:var(--muted);margin-top:-8px">Telegram chatida shu xabarlar keladi</div>
+    ${notes.map(n => {
+      const t = n.task && state.tasks.find(x => x.id === n.task);
+      return `<div><div class="bot-msg">${n.text.replace(/\n/g, "<br>")}<small>${new Date(n.at).toLocaleTimeString("uz-UZ", { hour: "2-digit", minute: "2-digit" })}</small></div>
+        ${n.kb && t ? `<div class="bot-kb">
+          <button data-bk="accept" data-t="${t.id}" ${t.status !== "new" ? "disabled" : ""}>👍 Qabul qildim</button>
+          <button data-bk="done" data-t="${t.id}" ${t.status === "done" ? "disabled" : ""}>✅ Bajarildi</button>
+          <button data-bk="later" data-t="${t.id}">⏰ Ertaga</button>
+          <button data-bk="open" data-t="${t.id}">📂 Ochish</button></div>` : ""}</div>`;
+    }).join("") || `<div class="empty">Xabarlar yo'q</div>`}`;
+  const bind = () => {
+    $("#xS").onclick = closeSheet;
+    document.querySelectorAll("[data-bk]").forEach(b => b.onclick = () => {
+      const t = state.tasks.find(x => x.id === b.dataset.t), k = b.dataset.bk;
+      if (k === "accept") { setStatus(t, "doing"); notes.unshift({ id: uid(), at: Date.now(), read: true, text: `👍 Qabul qilindi: <b>${esc(t.title)}</b> → Jarayonda. ${esc(USERS[t.creator].name)}ga xabar berildi.` }); }
+      if (k === "done") { setStatus(t, "done", true); notes.unshift({ id: uid(), at: Date.now(), read: true, text: `✅ Ajoyib! <b>${esc(t.title)}</b> bajarildi.` }); }
+      if (k === "later") { closeSheet(); postpone(t); return; }
+      if (k === "open") { openTask(t.id); return; }
+      haptic(); $("#sbody").innerHTML = html(); bind(); save();
+    });
+  };
+  openSheet(html(), bind); renderBell();
+}
+
+/* ---------- Boshqa tugmalar ---------- */
+function openSettings() {
+  openSheet(`<div class="stitle">⚙️ Sozlamalar <button id="xS" style="color:var(--muted)">✕</button></div>
+    <div><div class="lbl">Mavzu</div><div class="seg"><button class="${ui.light ? "" : "on"}" data-th="dark">🌙 Qorong'i</button><button class="${ui.light ? "on" : ""}" data-th="light">☀️ Yorug'</button></div></div>
+    <div><div class="lbl">Kunlik hisobot</div><div class="chips"><button class="chip on">☀️ 08:00</button><button class="chip">09:00</button><button class="chip">O'chirilgan</button></div></div>
+    <div><div class="lbl">Eslatmalar</div><div class="chips"><button class="chip on">Yangi vazifa</button><button class="chip on">Muddat yaqin</button><button class="chip on">Izoh / mention</button><button class="chip on">Kechikish</button></div></div>
+    <button class="big-btn ghost" id="reset">↺ Namunaviy ma'lumotlarni tiklash</button>`, () => {
+    $("#xS").onclick = closeSheet;
+    document.querySelectorAll("[data-th]").forEach(b => b.onclick = () => { ui.light = b.dataset.th === "light"; document.body.classList.toggle("light", ui.light); openSettings(); });
+    document.querySelectorAll(".chip").forEach(c => c.onclick = () => c.classList.toggle("on"));
+    $("#reset").onclick = () => { state.tasks = seed(); notes = []; seedNotes(); closeSheet(); showToast("Ma'lumotlar tiklandi"); };
+  });
+}
+function openHelp() {
+  openSheet(`<div class="stitle">🛟 Qisqa yo'riqnoma <button id="xS" style="color:var(--muted)">✕</button></div>
+    <div class="bot-msg">👉 Kartani <b>o'ngga suring</b> — bajarildi.<br>👈 <b>Chapga suring</b> — ertaga ko'chiriladi.</div>
+    <div class="bot-msg">✍️ Bir qatorda yozing:<br><code>ertaga 15:00 hisobot @Aziz !dolzarb #o'quv ~2s</code><br>muddat, mas'ul, ustuvorlik, teg va vaqt o'zi to'ladi.</div>
+    <div class="bot-msg">🎤 Ovoz bilan: <i>"Ertaga soat 3 da Azizga jadvalni tayyorlash, dolzarb"</i></div>
+    <div class="bot-msg">🤖 Botga ham yozish mumkin: <code>/new Hisobot ertaga @Aziz</code></div>`, () => { $("#xS").onclick = closeSheet; });
+}
+function openWs() {
+  openSheet(`<div class="stitle">⇆ Ish joyini tanlang <button id="xS" style="color:var(--muted)">✕</button></div>
+    ${WORKSPACES.map(w => `<button class="menu-item" data-ws="${w.id}">${w.id === ui.ws ? "✅" : "🏫"} ${esc(w.name)}</button>`).join("")}`, () => {
+    $("#xS").onclick = closeSheet;
+    document.querySelectorAll("[data-ws]").forEach(b => b.onclick = () => { ui.ws = b.dataset.ws; haptic(); closeSheet(); showToast(`Ish joyi: ${WORKSPACES.find(w => w.id === ui.ws).name}`); });
+  });
+}
+
+/* ---------- Ovoz ---------- */
+$("#micBtn").onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    // Ovoz tanilmasa — namunaviy gap bilan ko'rsatamiz
+    openNew("Ertaga soat 3 da Azizga dars jadvalini tayyorlash dolzarb");
+    showToast("Bu brauzerda ovoz tanilmaydi — namunaviy gap qo'yildi");
+    return;
+  }
+  const r = new SR(); r.lang = "uz-UZ"; r.interimResults = false;
+  $("#micBtn").classList.add("rec"); haptic("medium");
+  r.onresult = e => openNew(e.results[0][0].transcript);
+  r.onerror = () => showToast("Ovozni tanib bo'lmadi, qayta urinib ko'ring");
+  r.onend = () => $("#micBtn").classList.remove("rec");
+  r.start();
+};
+
+/* ---------- Hodisalar ---------- */
+document.addEventListener("click", e => {
+  const tb = e.target.closest("[data-tab]"); if (tb) { ui.tab = tb.dataset.tab; haptic(); render(); return; }
+  const g = e.target.closest("[data-g]"); if (g) { ui.closed[g.dataset.g] = !ui.closed[g.dataset.g]; render(); return; }
+  const fp = e.target.closest("[data-fp]"); if (fp) { ui.filters.prio = ui.filters.prio === fp.dataset.fp ? null : fp.dataset.fp; render(); return; }
+  const fb = e.target.closest("[data-fb]"); if (fb) { ui.filters.board = ui.filters.board === fb.dataset.fb ? null : fb.dataset.fb; render(); return; }
+  const ck = e.target.closest("[data-chk]");
+  if (ck) { const t = state.tasks.find(x => x.id === ck.dataset.chk); const was = t.status;
+    if (setStatus(t, t.status === "done" ? "new" : "done")) { render(); if (t.status === "done") showToast(`✓ "${t.title}" bajarildi`, { label: "Bekor qilish", fn: () => { setStatus(t, was, true); render(); } }); } return; }
+  const mo = e.target.closest("[data-more]"); if (mo) { openMenu(state.tasks.find(x => x.id === mo.dataset.more)); return; }
+});
+$("#search").oninput = render;
+$("#filterBtn").onclick = () => { $("#filters").classList.toggle("show"); render(); };
+$("#sortBtn").onclick = () => { ui.sort = ui.sort === "due" ? "prio" : "due"; showToast(ui.sort === "prio" ? "Saralash: ustuvorlik bo'yicha" : "Saralash: muddat bo'yicha"); render(); };
+$("#addBtn").onclick = () => { haptic(); openNew(); };
+$("#bellBtn").onclick = openBell;
+$("#setBtn").onclick = openSettings;
+$("#helpBtn").onclick = openHelp;
+$("#wsBtn").onclick = openWs;
+document.addEventListener("keydown", e => e.key === "Escape" && closeSheet());
+
+/* Muddat o'tganlarni avtomatik "Dolzarb"ga ko'tarish (desktop bilan bir xil qoida) */
+state.tasks.forEach(t => { if (isLate(t) && t.prio !== "high" && !t.escalated) { t.prio = "high"; t.escalated = true; log(t, "⚡ Muddat o'tdi — ustuvorlik \"Dolzarb\"ga ko'tarildi"); } });
+seedNotes();
+render();
+</script>
+</body>
+</html>

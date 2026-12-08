@@ -10,7 +10,7 @@ export const webhookSecretFor = botToken => createHmac("sha256", botToken).updat
 
 export function createApp({
   svc, sessionSecret, botToken = "", tg = null, bot = null, cronSecret = "", publicUrl = "",
-  allowDevLogin = false, corsOrigin = "*", staticDir = null, digestHour = 8,
+  allowDevLogin = false, corsOrigin = "*", staticDir = null, digestHour = 8, webAppUrl = "",
 }) {
   if (!sessionSecret || sessionSecret.length < 16) throw new Error("SESSION_SECRET kamida 16 belgidan iborat bo'lishi kerak");
   const app = express();
@@ -36,6 +36,14 @@ export function createApp({
     const given = (req.get("authorization") ?? "").replace(/^Bearer\s+/i, "") || String(req.query.key ?? "");
     if (!secretOk(given, cronSecret)) throw new HttpError(401, "Kalit noto'g'ri");
     next();
+  };
+
+  // Bot nomi (taklif havolalari uchun) — bir marta so'raladi
+  let botUsername = null;
+  const getBotUsername = async () => {
+    if (botUsername || !tg) return botUsername;
+    try { botUsername = (await tg("getMe")).username; } catch { /* bot vaqtincha javob bermasa — havolasiz ishlaymiz */ }
+    return botUsername;
   };
 
   /* ---------- Kirish ---------- */
@@ -86,6 +94,10 @@ export function createApp({
         const me = await tg("getMe");
         await tg("setWebhook", { url: `${baseUrl(req)}/api/telegram/webhook`, secret_token: webhookSecretFor(botToken), allowed_updates: ["message", "callback_query"] });
         await tg("setMyCommands", { commands: BOT_COMMANDS });
+        if (webAppUrl) {
+          await tg("setChatMenuButton", { menu_button: { type: "web_app", text: "Vazifalar", web_app: { url: webAppUrl } } });
+          lines.push(`✅ Bot menyusiga «Vazifalar» tugmasi qo'shildi: ${webAppUrl}`);
+        }
         lines.push(`✅ Bot @${me.username} webhook'ga ulandi: ${baseUrl(req)}/api/telegram/webhook`);
         if (boot) link = `https://t.me/${me.username}?start=${boot.invite_code}`;
       } catch (e) {
@@ -113,7 +125,7 @@ export function createApp({
   const id = v => { const n = Number(v); if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, "ID noto'g'ri"); return n; };
   const send = (fn, status = 200) => async (req, res) => res.status(status).json(await fn(req));
 
-  api.get("/me", send(async req => ({ user: svc.publicUser(req.user), counts: await svc.counts(req.user) })));
+  api.get("/me", send(async req => ({ user: svc.publicUser(req.user), counts: await svc.counts(req.user), bot_username: await getBotUsername() })));
 
   api.get("/users", send(() => svc.listUsers()));
   api.post("/users", send(req => svc.createUser(req.user, req.body ?? {}), 201));
@@ -126,6 +138,7 @@ export function createApp({
 
   api.get("/tasks", send(req => svc.listTasks(req.user, req.query)));
   api.get("/tasks/counts", send(req => svc.counts(req.user)));
+  api.post("/tasks/parse", send(req => svc.previewTask(req.body?.text)));
   api.post("/tasks", send(req => svc.createTask(req.user, { ...(req.body ?? {}), via: "web" }), 201));
   api.get("/tasks/:id", send(req => svc.getTask(req.user, id(req.params.id))));
   api.patch("/tasks/:id", send(req => svc.updateTask(req.user, id(req.params.id), req.body ?? {})));

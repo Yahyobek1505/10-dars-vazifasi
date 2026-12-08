@@ -308,6 +308,18 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     return getTask(actor, id);
   }
 
+  /** Mini App'da yozayotganda ko'rsatish uchun: matndan nimalar tanilganini qaytaradi (hech narsa saqlamaydi) */
+  async function previewTask(text) {
+    const users = await q("SELECT id, full_name, telegram_username FROM users WHERE active = 1");
+    const p = parseQuick(String(text ?? "").slice(0, 500), users, now());
+    const assignee = p.assigneeId ? users.find(u => u.id === p.assigneeId) : null;
+    return {
+      title: p.title, priority: p.priority, tags: p.tags, estimate_min: p.estimateMin,
+      assignee_id: assignee?.id ?? null, assignee_name: assignee?.full_name ?? null,
+      due_at: p.dueAt, due_label: p.dueAt ? fmtDue({ due_at: p.dueAt }, now()) : null,
+    };
+  }
+
   async function updateTask(actor, id, patch = {}) {
     const t = await loadTask(actor, id, "edit");
     const f = {};
@@ -357,6 +369,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     const next = await db.transaction(async () => {
       await run("UPDATE tasks SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?", status, status === "done" ? ts : null, ts, id);
       await log(id, system ? null : actor.id, "status", `${STATUS_NAMES[t.status]} → ${STATUS_NAMES[status]}${system ? " (avtomatik)" : ""}`);
+      if (t.status === "done" && t.repeat_rule !== "none") await unspawnRepeat(t);
       return status === "done" && t.repeat_rule !== "none" && t.due_at ? spawnRepeat(t) : null;
     });
     const actorId = system ? null : actor.id;
@@ -382,6 +395,16 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     await run("INSERT INTO checklist_items (task_id, text, position) SELECT CAST(? AS INTEGER), text, position FROM checklist_items WHERE task_id = ?", nid, t.id);
     await log(nid, null, "created", `takrorlanuvchi vazifa (#${t.id} dan)`);
     return nid;
+  }
+
+  /** Bajarilgan takroriy vazifa qayta ochilsa — undan yaratilgan, hali tegilmagan keyingi nusxani olib tashlash (dublikat bo'lmasin) */
+  async function unspawnRepeat(t) {
+    const child = await one(`SELECT k.id FROM tasks k JOIN activity_log a ON a.task_id = k.id AND a.action = 'created' AND a.details = ?
+                             WHERE k.deleted_at IS NULL AND k.status = 'new' AND k.updated_at = k.created_at ORDER BY k.id DESC LIMIT 1`,
+      `takrorlanuvchi vazifa (#${t.id} dan)`);
+    if (!child) return;
+    await run("UPDATE tasks SET deleted_at = ? WHERE id = ?", now(), child.id);
+    await log(child.id, null, "deleted", `#${t.id} qayta ochildi`);
   }
 
   async function postponeTask(actor, id) {
@@ -552,7 +575,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     // boards
     listBoards, createBoard, listDepartments,
     // tasks
-    listTasks, counts, getTask, createTask, updateTask, moveTask, postponeTask, deleteTask,
+    listTasks, counts, getTask, createTask, previewTask, updateTask, moveTask, postponeTask, deleteTask,
     addChecklist, updateChecklist, deleteChecklist, addComment,
     // notifications
     listNotifications, markNotificationsRead,

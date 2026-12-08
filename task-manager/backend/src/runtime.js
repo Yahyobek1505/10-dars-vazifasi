@@ -16,13 +16,14 @@ export async function buildFromEnv(env = process.env) {
 
   const db = await openDb({ url, file: env.DB_FILE ?? resolve(here, "../data/itline.db") });
   const tg = createTelegramClient(env.BOT_TOKEN);
-  const webAppUrl = env.WEBAPP_URL ?? "";
+  const publicUrl = env.PUBLIC_URL || (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
+  // Mini App manzili: alohida berilmasa, sayt https bo'lsa o'zidagi /app.html (Telegram faqat https qabul qiladi)
+  const webAppUrl = env.WEBAPP_URL ?? (publicUrl.startsWith("https://") ? `${publicUrl}/app.html` : "");
   const svc = createService(db, createNotifier(tg, webAppUrl));
   const bot = tg ? createBot({ svc, tg, webAppUrl }) : null;
-  const publicUrl = env.PUBLIC_URL || (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
   const digestHour = Number(env.DIGEST_HOUR ?? 8);
   const app = createApp({
-    svc, tg, bot, publicUrl, digestHour,
+    svc, tg, bot, publicUrl, digestHour, webAppUrl,
     sessionSecret: env.SESSION_SECRET,
     botToken: env.BOT_TOKEN ?? "",
     cronSecret: env.CRON_SECRET ?? "",

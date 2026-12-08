@@ -44,7 +44,7 @@ before(async () => {
   svc = createService(db, notifier, () => clock);
   seed = await seedDemo(db, svc);
   const bot = createBot({ svc, tg: fakeTg, webAppUrl: "https://example.test/app" });
-  const app = createApp({ svc, bot, tg: fakeTg, sessionSecret: "test-secret-0123456789", botToken: BOT, cronSecret: CRON, allowDevLogin: true, publicUrl: "https://itline.example" });
+  const app = createApp({ svc, bot, tg: fakeTg, sessionSecret: "test-secret-0123456789", botToken: BOT, cronSecret: CRON, allowDevLogin: true, publicUrl: "https://itline.example", webAppUrl: "https://itline.example/app.html" });
   server = app.listen(0);
   await new Promise(r => server.once("listening", r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -139,6 +139,14 @@ test("bajarilganda bergan xodimga xabar; takrorlanuvchi vazifa keyingisini yarat
   assert.deepEqual(next.tags, ["yig'ilish"]);
   assert.equal(next.checklist.length, 1);
   assert.ok(sent.some(s => s.to === seed.users.admin && s.kind === "task_done"));
+
+  // "Bekor qilish": qayta ochilsa keyingi nusxa o'chadi, qayta bajarilsa yana bittagina yaratiladi
+  await call("POST", `/api/tasks/${t.id}/move`, { status: "new" }, "malika");
+  assert.equal((await call("GET", `/api/tasks/${done.next_task_id}`, null, "malika")).status, 404);
+  const again = (await call("POST", `/api/tasks/${t.id}/move`, { status: "done" }, "malika")).body;
+  const copies = (await call("GET", "/api/tasks?tab=all&q=" + encodeURIComponent("bayonnomasi"), null, "malika")).body;
+  assert.equal(copies.filter(x => x.status === "new").length, 1);
+  assert.equal(copies.find(x => x.status === "new").id, again.next_task_id);
 });
 
 test("Davomiylik: boshlanish–tugash, taxminiy vaqt o'zi hisoblanadi", async () => {
@@ -200,6 +208,35 @@ test("sozlash sahifasi: kalitsiz yopiq, kalit bilan webhook o'rnatiladi", async 
   const hook = tgCalls.find(c => c.method === "setWebhook");
   assert.equal(hook.body.url, "https://itline.example/api/telegram/webhook");
   assert.equal(hook.body.secret_token, webhookSecretFor(BOT));
+  const menu = tgCalls.find(c => c.method === "setChatMenuButton");
+  assert.equal(menu.body.menu_button.web_app.url, "https://itline.example/app.html");
+});
+
+test("Mini App: /me bot nomini beradi, matn tahlili hech narsa saqlamaydi", async () => {
+  const me = await call("GET", "/api/me", null, "admin");
+  assert.equal(me.body.bot_username, "itline_test_bot");
+  const before = (await call("GET", "/api/tasks?tab=all", null, "admin")).body.length;
+  const p = await call("POST", "/api/tasks/parse", { text: "ertaga 15:00 hisobot @Aziz !dolzarb #moliya ~2s" }, "admin");
+  assert.equal(p.status, 200);
+  assert.equal(p.body.title, "Hisobot");
+  assert.equal(p.body.priority, "high");
+  assert.equal(p.body.assignee_id, seed.users.aziz);
+  assert.match(p.body.assignee_name, /Aziz/);
+  assert.equal(p.body.due_at, atDay(1, 15, 0, clock));
+  assert.equal(p.body.due_label, "Ertaga, 15:00");
+  assert.deepEqual(p.body.tags, ["moliya"]);
+  assert.equal(p.body.estimate_min, 120);
+  assert.equal((await call("GET", "/api/tasks?tab=all", null, "admin")).body.length, before);
+  assert.equal((await call("POST", "/api/tasks/parse", { text: "x" })).status, 401);
+});
+
+test("Mini App: tugma bilan tanlangan maydon matndagidan ustun turadi", async () => {
+  const r = await call("POST", "/api/tasks", { text: "ertaga 10:00 jadval @Aziz !quyi", priority: "high", assignee_id: seed.users.malika }, "admin");
+  assert.equal(r.status, 201);
+  assert.equal(r.body.title, "Jadval");
+  assert.equal(r.body.priority, "high");
+  assert.equal(r.body.assignee_id, seed.users.malika);
+  assert.equal(r.body.due_at, atDay(1, 10, 0, clock));
 });
 
 test("bo'sh bazada bootstrap: Direktor va taklif kodi", async () => {

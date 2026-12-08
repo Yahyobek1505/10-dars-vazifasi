@@ -1,0 +1,34 @@
+// Muhit o'zgaruvchilaridan butun ilovani yig'ish: kompyuterda (index.js) va Vercel'da (api/index.js) bir xil
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+import { openDb } from "./db.js";
+import { createService } from "./service.js";
+import { createApp } from "./app.js";
+import { createTelegramClient, createNotifier } from "./telegram.js";
+import { createBot } from "./bot.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+export async function buildFromEnv(env = process.env) {
+  const url = env.DATABASE_URL || env.POSTGRES_URL || null;
+  if (env.VERCEL && !url) throw new Error("Vercel'da DATABASE_URL (Neon Postgres) sozlanishi kerak: Storage → Neon → Connect");
+  if (env.NODE_ENV === "production" && env.ALLOW_DEV_LOGIN === "1") throw new Error("ALLOW_DEV_LOGIN=1 production'da ruxsat etilmaydi");
+
+  const db = await openDb({ url, file: env.DB_FILE ?? resolve(here, "../data/itline.db") });
+  const tg = createTelegramClient(env.BOT_TOKEN);
+  const webAppUrl = env.WEBAPP_URL ?? "";
+  const svc = createService(db, createNotifier(tg, webAppUrl));
+  const bot = tg ? createBot({ svc, tg, webAppUrl }) : null;
+  const publicUrl = env.PUBLIC_URL || (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
+  const digestHour = Number(env.DIGEST_HOUR ?? 8);
+  const app = createApp({
+    svc, tg, bot, publicUrl, digestHour,
+    sessionSecret: env.SESSION_SECRET,
+    botToken: env.BOT_TOKEN ?? "",
+    cronSecret: env.CRON_SECRET ?? "",
+    allowDevLogin: env.ALLOW_DEV_LOGIN === "1" && !env.VERCEL,
+    corsOrigin: env.CORS_ORIGIN ?? "*",
+    staticDir: env.STATIC_DIR ? resolve(env.STATIC_DIR) : null,
+  });
+  return { db, svc, tg, bot, app, digestHour };
+}

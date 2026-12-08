@@ -1,0 +1,11 @@
+{
+  "name": "itline-tasks",
+  "private": true,
+  "description": "IT-Line Vazifalar: Vercel uchun (prototiplar + /api serverless funksiyasi). Kod backend/ papkasida.",
+  "type": "module",
+  "engines": { "node": "22.x" },
+  "dependencies": {
+    "express": "^5.1.0",
+    "pg": "^8.23.1"
+  }
+}

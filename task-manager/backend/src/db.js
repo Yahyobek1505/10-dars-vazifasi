@@ -1,120 +1,191 @@
-import { DatabaseSync } from "node:sqlite";
+// Ma'lumotlar bazasi: ikki xil adapter, bir xil interfeys.
+//  - DATABASE_URL (yoki POSTGRES_URL) berilsa — PostgreSQL (Vercel + Neon)
+//  - aks holda — SQLite fayli (kompyuterda ishlatish va testlar uchun)
+// Interfeys: all(sql, params), get(sql, params), run(sql, params), transaction(fn), close()
+// SQL'da `?` belgilari ishlatiladi; Postgres adapteri ularni $1, $2 ... ga aylantiradi.
+
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-// Sxema. SQL oddiy saqlangan — keyinchalik PostgreSQL'ga ko'chirish oson bo'lsin.
-const SCHEMA = `
+function schema(dialect) {
+  const PG = dialect === "pg";
+  const ID = PG ? "BIGSERIAL PRIMARY KEY" : "INTEGER PRIMARY KEY";
+  const INT = PG ? "BIGINT" : "INTEGER"; // vaqtlar millisekundda — 32 bitga sig'maydi
+  return `
 CREATE TABLE IF NOT EXISTS branches (
-  id INTEGER PRIMARY KEY,
+  id ${ID},
   name TEXT NOT NULL,
   address TEXT,
-  lat REAL, lng REAL, radius_m INTEGER
+  lat REAL, lng REAL, radius_m ${INT}
 );
 CREATE TABLE IF NOT EXISTS departments (
-  id INTEGER PRIMARY KEY,
+  id ${ID},
   name TEXT NOT NULL,
-  branch_id INTEGER REFERENCES branches(id),
-  head_id INTEGER
+  branch_id ${INT} REFERENCES branches(id),
+  head_id ${INT}
 );
 CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY,
+  id ${ID},
   full_name TEXT NOT NULL,
   position TEXT,
   role TEXT NOT NULL DEFAULT 'staff' CHECK (role IN ('admin','manager','staff')),
-  department_id INTEGER REFERENCES departments(id),
-  telegram_id INTEGER UNIQUE,
-  telegram_username TEXT UNIQUE COLLATE NOCASE,
+  department_id ${INT} REFERENCES departments(id),
+  telegram_id ${INT} UNIQUE,
+  telegram_username TEXT,
   invite_code TEXT UNIQUE,
   color TEXT,
-  active INTEGER NOT NULL DEFAULT 1,
-  created_at INTEGER NOT NULL
+  active ${INT} NOT NULL DEFAULT 1,
+  created_at ${INT} NOT NULL
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_tg_username ON users (lower(telegram_username));
 CREATE TABLE IF NOT EXISTS boards (
-  id INTEGER PRIMARY KEY,
+  id ${ID},
   name TEXT NOT NULL,
-  department_id INTEGER REFERENCES departments(id),
+  department_id ${INT} REFERENCES departments(id),
   color TEXT,
-  created_at INTEGER NOT NULL
+  created_at ${INT} NOT NULL
 );
 CREATE TABLE IF NOT EXISTS tasks (
-  id INTEGER PRIMARY KEY,
-  board_id INTEGER NOT NULL REFERENCES boards(id),
+  id ${ID},
+  board_id ${INT} NOT NULL REFERENCES boards(id),
   title TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   priority TEXT NOT NULL DEFAULT 'none' CHECK (priority IN ('high','mid','low','none')),
   status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','doing','review','done','cancelled')),
-  assignee_id INTEGER NOT NULL REFERENCES users(id),
-  creator_id INTEGER NOT NULL REFERENCES users(id),
-  due_at INTEGER,
-  start_at INTEGER,
-  end_at INTEGER,
-  all_day INTEGER NOT NULL DEFAULT 0,
-  estimate_min INTEGER,
+  assignee_id ${INT} NOT NULL REFERENCES users(id),
+  creator_id ${INT} NOT NULL REFERENCES users(id),
+  due_at ${INT},
+  start_at ${INT},
+  end_at ${INT},
+  all_day ${INT} NOT NULL DEFAULT 0,
+  estimate_min ${INT},
   reminder TEXT NOT NULL DEFAULT 'ontime' CHECK (reminder IN ('none','ontime','15m','1h','1d')),
   repeat_rule TEXT NOT NULL DEFAULT 'none' CHECK (repeat_rule IN ('none','daily','weekdays','weekly','monthly')),
-  escalated INTEGER NOT NULL DEFAULT 0,
-  reminded_at INTEGER,
-  completed_at INTEGER,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
-  deleted_at INTEGER
+  escalated ${INT} NOT NULL DEFAULT 0,
+  reminded_at ${INT},
+  completed_at ${INT},
+  created_at ${INT} NOT NULL,
+  updated_at ${INT} NOT NULL,
+  deleted_at ${INT}
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id, status);
 CREATE INDEX IF NOT EXISTS idx_tasks_board ON tasks(board_id, status);
 CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(due_at);
 CREATE TABLE IF NOT EXISTS task_tags (
-  task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  task_id ${INT} NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
   tag TEXT NOT NULL,
   PRIMARY KEY (task_id, tag)
 );
 CREATE TABLE IF NOT EXISTS checklist_items (
-  id INTEGER PRIMARY KEY,
-  task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  id ${ID},
+  task_id ${INT} NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
   text TEXT NOT NULL,
-  done INTEGER NOT NULL DEFAULT 0,
-  position INTEGER NOT NULL DEFAULT 0
+  done ${INT} NOT NULL DEFAULT 0,
+  position ${INT} NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS comments (
-  id INTEGER PRIMARY KEY,
-  task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-  user_id INTEGER NOT NULL REFERENCES users(id),
+  id ${ID},
+  task_id ${INT} NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  user_id ${INT} NOT NULL REFERENCES users(id),
   text TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at ${INT} NOT NULL
 );
 CREATE TABLE IF NOT EXISTS activity_log (
-  id INTEGER PRIMARY KEY,
-  task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-  user_id INTEGER REFERENCES users(id),
+  id ${ID},
+  task_id ${INT} NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  user_id ${INT} REFERENCES users(id),
   action TEXT NOT NULL,
   details TEXT,
-  created_at INTEGER NOT NULL
+  created_at ${INT} NOT NULL
 );
 CREATE TABLE IF NOT EXISTS notifications (
-  id INTEGER PRIMARY KEY,
-  user_id INTEGER NOT NULL REFERENCES users(id),
-  task_id INTEGER REFERENCES tasks(id) ON DELETE CASCADE,
+  id ${ID},
+  user_id ${INT} NOT NULL REFERENCES users(id),
+  task_id ${INT} REFERENCES tasks(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,
   text TEXT NOT NULL,
-  read INTEGER NOT NULL DEFAULT 0,
-  sent_tg INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL
+  read ${INT} NOT NULL DEFAULT 0,
+  sent_tg ${INT} NOT NULL DEFAULT 0,
+  created_at ${INT} NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, read);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 `;
-
-export function openDb(file = ":memory:") {
-  if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
-  const db = new DatabaseSync(file);
-  db.exec("PRAGMA foreign_keys = ON;");
-  if (file !== ":memory:") db.exec("PRAGMA journal_mode = WAL;");
-  db.exec(SCHEMA);
-  return db;
 }
 
-/** Bir nechta so'rovni bitta tranzaksiyada bajarish */
-export function tx(db, fn) {
-  db.exec("BEGIN");
-  try { const r = fn(); db.exec("COMMIT"); return r; }
-  catch (e) { db.exec("ROLLBACK"); throw e; }
+/** Sozlamalarga qarab bazani ochadi va jadvallarni yaratadi */
+export async function openDb({ url = null, file = ":memory:" } = {}) {
+  return url ? openPostgres(url) : openSqlite(file);
+}
+
+async function openSqlite(file) {
+  const { DatabaseSync } = await import("node:sqlite");
+  if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
+  const raw = new DatabaseSync(file);
+  raw.exec("PRAGMA foreign_keys = ON;");
+  if (file !== ":memory:") raw.exec("PRAGMA journal_mode = WAL;");
+  raw.exec(schema("sqlite"));
+  const plain = r => (r ? { ...r } : r);
+  return {
+    dialect: "sqlite",
+    async all(sql, p = []) { return raw.prepare(sql).all(...p).map(plain); },
+    async get(sql, p = []) { return plain(raw.prepare(sql).get(...p)); },
+    async run(sql, p = []) { return { changes: Number(raw.prepare(sql).run(...p).changes) }; },
+    async transaction(fn) {
+      // node:sqlite sinxron ishlaydi: tranzaksiya ichida tarmoq kutilmaydi, shuning uchun so'rovlar aralashmaydi
+      raw.exec("BEGIN");
+      try { const r = await fn(); raw.exec("COMMIT"); return r; }
+      catch (e) { raw.exec("ROLLBACK"); throw e; }
+    },
+    async close() { raw.close(); },
+  };
+}
+
+async function openPostgres(url) {
+  const { default: pg } = await import("pg");
+  pg.types.setTypeParser(20, v => Number(v));   // BIGINT → son
+  pg.types.setTypeParser(1700, v => Number(v)); // NUMERIC (SUM natijasi) → son
+  const pool = new pg.Pool({ connectionString: url, max: Number(process.env.PG_POOL_MAX ?? 3), idleTimeoutMillis: 10_000 });
+  const als = new AsyncLocalStorage(); // tranzaksiya ichidagi so'rovlar bitta ulanishdan o'tsin
+  const conn = () => als.getStore() ?? pool;
+  const tr = sql => {
+    let i = 0;
+    return sql
+      .replace(/\?/g, () => `$${++i}`)
+      .replace(/group_concat\(([^,]+),\s*','\)/gi, "string_agg($1, ',')")
+      .replace(/\bLIKE\b/g, "ILIKE");
+  };
+  const query = async (sql, p) => conn().query(tr(sql), p);
+
+  // Bir vaqtda ishga tushgan nusxalar jadvallarni ikki marta yaratmasin
+  const c = await pool.connect();
+  try {
+    await c.query("SELECT pg_advisory_lock(727001)");
+    await c.query(schema("pg"));
+  } finally {
+    await c.query("SELECT pg_advisory_unlock(727001)").catch(() => {});
+    c.release();
+  }
+
+  return {
+    dialect: "pg",
+    async all(sql, p = []) { return (await query(sql, p)).rows; },
+    async get(sql, p = []) { return (await query(sql, p)).rows[0]; },
+    async run(sql, p = []) { return { changes: (await query(sql, p)).rowCount }; },
+    async transaction(fn) {
+      if (als.getStore()) return fn();
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const r = await als.run(client, fn);
+        await client.query("COMMIT");
+        return r;
+      } catch (e) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw e;
+      } finally { client.release(); }
+    },
+    async close() { await pool.end(); },
+  };
 }

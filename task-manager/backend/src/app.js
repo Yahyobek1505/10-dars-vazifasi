@@ -1,12 +1,21 @@
-// REST API (Express)
+// REST API (Express), Telegram webhook, cron va bir martalik sozlash sahifasi
 import express from "express";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { HttpError } from "./service.js";
 import { verifyInitData, signToken, verifyToken } from "./auth.js";
+import { BOT_COMMANDS } from "./bot.js";
 
-export function createApp({ svc, sessionSecret, botToken = "", allowDevLogin = false, corsOrigin = "*", staticDir = null }) {
+/** Webhook maxfiy kaliti bot tokenidan hosil qilinadi — alohida sozlama shart emas */
+export const webhookSecretFor = botToken => createHmac("sha256", botToken).update("itline-webhook").digest("hex").slice(0, 48);
+
+export function createApp({
+  svc, sessionSecret, botToken = "", tg = null, bot = null, cronSecret = "", publicUrl = "",
+  allowDevLogin = false, corsOrigin = "*", staticDir = null, digestHour = 8,
+}) {
   if (!sessionSecret || sessionSecret.length < 16) throw new Error("SESSION_SECRET kamida 16 belgidan iborat bo'lishi kerak");
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", true);
   app.use(express.json({ limit: "200kb" }));
   app.use((req, res, next) => {
     res.set("Access-Control-Allow-Origin", corsOrigin);
@@ -15,68 +24,124 @@ export function createApp({ svc, sessionSecret, botToken = "", allowDevLogin = f
     if (req.method === "OPTIONS") return res.sendStatus(204);
     next();
   });
+  const baseUrl = req => publicUrl || `https://${req.get("x-forwarded-host") ?? req.get("host")}`;
+  const secretOk = (given, expected) => {
+    if (!expected || typeof given !== "string") return false;
+    const a = Buffer.from(given), b = Buffer.from(expected);
+    return a.length === b.length && timingSafeEqual(a, b);
+  };
+  // Cron va sozlash: "Authorization: Bearer <CRON_SECRET>" (Vercel Cron shunday yuboradi) yoki ?key=<CRON_SECRET>
+  const requireCron = (req, res, next) => {
+    if (!cronSecret) throw new HttpError(503, "CRON_SECRET sozlanmagan");
+    const given = (req.get("authorization") ?? "").replace(/^Bearer\s+/i, "") || String(req.query.key ?? "");
+    if (!secretOk(given, cronSecret)) throw new HttpError(401, "Kalit noto'g'ri");
+    next();
+  };
 
   /* ---------- Kirish ---------- */
   const issue = user => ({ token: signToken({ uid: user.id }, sessionSecret), user: svc.publicUser(user) });
 
-  app.post("/api/auth/telegram", (req, res) => {
+  app.post("/api/auth/telegram", async (req, res) => {
     const tgUser = verifyInitData(req.body?.initData, botToken);
     if (!tgUser) throw new HttpError(401, "Telegram ma'lumotlari tasdiqlanmadi");
-    const user = svc.linkTelegram(tgUser, req.body?.invite ?? null);
+    const user = await svc.linkTelegram(tgUser, req.body?.invite ?? null);
     if (!user) throw new HttpError(403, "Siz hali tizimga qo'shilmagansiz. Admin bilan bog'laning.");
     res.json(issue(user));
   });
 
   if (allowDevLogin) {
     // Faqat lokal sinov uchun: ALLOW_DEV_LOGIN=1
-    app.post("/api/auth/dev", (req, res) => {
-      const user = svc.getUser(Number(req.body?.user_id));
+    app.post("/api/auth/dev", async (req, res) => {
+      const user = await svc.getUser(Number(req.body?.user_id));
       if (!user || !user.active) throw new HttpError(404, "Foydalanuvchi topilmadi");
       res.json(issue(user));
     });
   }
 
-  app.get("/api/health", (req, res) => res.json({ ok: true, time: svc.now() }));
+  app.get("/api/health", (req, res) => res.json({ ok: true, time: svc.now(), bot: !!tg }));
+
+  /* ---------- Telegram webhook ---------- */
+  app.post("/api/telegram/webhook", async (req, res) => {
+    if (!bot || !secretOk(req.get("x-telegram-bot-api-secret-token"), webhookSecretFor(botToken))) return res.sendStatus(401);
+    try {
+      await bot.handleUpdate(req.body);
+    } catch (e) {
+      console.error("Bot xatosi:", e); // Telegram qayta-qayta yubormasligi uchun baribir 200 qaytaramiz
+    }
+    res.json({ ok: true });
+  });
+
+  /* ---------- Cron: eslatmalar, kechikishlar, ertalabki hisobot ---------- */
+  app.all("/api/cron/tick", requireCron, async (req, res) => res.json(await svc.tick({ digestHour })));
+
+  /* ---------- Bir martalik sozlash: baza + admin + webhook ---------- */
+  app.get("/api/setup", requireCron, async (req, res) => {
+    const lines = [];
+    let link = null;
+    const boot = await svc.bootstrap();
+    if (boot) lines.push("✅ Baza tayyorlandi: filial, 3 ta bo'lim, 3 ta doska va Direktor akkaunti yaratildi.");
+    else lines.push("ℹ️ Baza avval sozlangan — ma'lumotlarga tegilmadi.");
+    if (tg) {
+      try {
+        const me = await tg("getMe");
+        await tg("setWebhook", { url: `${baseUrl(req)}/api/telegram/webhook`, secret_token: webhookSecretFor(botToken), allowed_updates: ["message", "callback_query"] });
+        await tg("setMyCommands", { commands: BOT_COMMANDS });
+        lines.push(`✅ Bot @${me.username} webhook'ga ulandi: ${baseUrl(req)}/api/telegram/webhook`);
+        if (boot) link = `https://t.me/${me.username}?start=${boot.invite_code}`;
+      } catch (e) {
+        lines.push(`❌ Telegram: ${e.message}`);
+      }
+    } else lines.push("⚠️ BOT_TOKEN sozlanmagan — bot o'chiq.");
+    if (boot && !link) lines.push(`Direktor taklif kodi: ${boot.invite_code} (botga /start ${boot.invite_code})`);
+    res.type("html").send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>IT-Line Vazifalar — sozlash</title>
+      <body style="font-family:system-ui;max-width:640px;margin:40px auto;padding:0 16px;line-height:1.6">
+      <h2>IT-Line Vazifalar — sozlash</h2>${lines.map(l => `<p>${esc(l)}</p>`).join("")}
+      ${link ? `<p><b>Direktor uchun havola</b> (faqat bir marta ishlaydi):<br><a href="${esc(link)}">${esc(link)}</a></p>` : ""}
+      <p style="color:#666">Bu sahifani qayta ochish xavfsiz: mavjud ma'lumotlar o'zgarmaydi, faqat webhook yangilanadi.</p></body>`);
+  });
 
   /* ---------- Shundan keyingi barcha so'rovlar token talab qiladi ---------- */
   const api = express.Router();
-  api.use((req, res, next) => {
+  api.use(async (req, res, next) => {
     const p = verifyToken((req.get("authorization") ?? "").replace(/^Bearer\s+/i, ""), sessionSecret);
-    const user = p && svc.getUser(p.uid);
+    const user = p && await svc.getUser(p.uid);
     if (!user || !user.active) throw new HttpError(401, "Avval tizimga kiring");
     req.user = user;
     next();
   });
   const id = v => { const n = Number(v); if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, "ID noto'g'ri"); return n; };
+  const send = (fn, status = 200) => async (req, res) => res.status(status).json(await fn(req));
 
-  api.get("/me", (req, res) => res.json({ user: svc.publicUser(req.user), counts: svc.counts(req.user) }));
+  api.get("/me", send(async req => ({ user: svc.publicUser(req.user), counts: await svc.counts(req.user) })));
 
-  api.get("/users", (req, res) => res.json(svc.listUsers()));
-  api.post("/users", (req, res) => res.status(201).json(svc.createUser(req.user, req.body ?? {})));
-  api.patch("/users/:id", (req, res) => res.json(svc.updateUser(req.user, id(req.params.id), req.body ?? {})));
+  api.get("/users", send(() => svc.listUsers()));
+  api.post("/users", send(req => svc.createUser(req.user, req.body ?? {}), 201));
+  api.patch("/users/:id", send(req => svc.updateUser(req.user, id(req.params.id), req.body ?? {})));
+  api.post("/users/:id/invite", send(req => svc.resetInvite(req.user, id(req.params.id))));
 
-  api.get("/departments", (req, res) => res.json(svc.listDepartments()));
-  api.get("/boards", (req, res) => res.json(svc.listBoards()));
-  api.post("/boards", (req, res) => res.status(201).json(svc.createBoard(req.user, req.body ?? {})));
+  api.get("/departments", send(() => svc.listDepartments()));
+  api.get("/boards", send(() => svc.listBoards()));
+  api.post("/boards", send(req => svc.createBoard(req.user, req.body ?? {}), 201));
 
-  api.get("/tasks", (req, res) => res.json(svc.listTasks(req.user, req.query)));
-  api.get("/tasks/counts", (req, res) => res.json(svc.counts(req.user)));
-  api.post("/tasks", (req, res) => res.status(201).json(svc.createTask(req.user, { ...(req.body ?? {}), via: "web" })));
-  api.get("/tasks/:id", (req, res) => res.json(svc.getTask(req.user, id(req.params.id))));
-  api.patch("/tasks/:id", (req, res) => res.json(svc.updateTask(req.user, id(req.params.id), req.body ?? {})));
-  api.delete("/tasks/:id", (req, res) => res.json(svc.deleteTask(req.user, id(req.params.id))));
-  api.post("/tasks/:id/move", (req, res) => res.json(svc.moveTask(req.user, id(req.params.id), req.body?.status)));
-  api.post("/tasks/:id/postpone", (req, res) => res.json(svc.postponeTask(req.user, id(req.params.id))));
+  api.get("/tasks", send(req => svc.listTasks(req.user, req.query)));
+  api.get("/tasks/counts", send(req => svc.counts(req.user)));
+  api.post("/tasks", send(req => svc.createTask(req.user, { ...(req.body ?? {}), via: "web" }), 201));
+  api.get("/tasks/:id", send(req => svc.getTask(req.user, id(req.params.id))));
+  api.patch("/tasks/:id", send(req => svc.updateTask(req.user, id(req.params.id), req.body ?? {})));
+  api.delete("/tasks/:id", send(req => svc.deleteTask(req.user, id(req.params.id))));
+  api.post("/tasks/:id/move", send(req => svc.moveTask(req.user, id(req.params.id), req.body?.status)));
+  api.post("/tasks/:id/postpone", send(req => svc.postponeTask(req.user, id(req.params.id))));
 
-  api.post("/tasks/:id/checklist", (req, res) => res.status(201).json(svc.addChecklist(req.user, id(req.params.id), req.body?.text)));
-  api.patch("/tasks/:id/checklist/:itemId", (req, res) => res.json(svc.updateChecklist(req.user, id(req.params.id), id(req.params.itemId), req.body ?? {})));
-  api.delete("/tasks/:id/checklist/:itemId", (req, res) => res.json(svc.deleteChecklist(req.user, id(req.params.id), id(req.params.itemId))));
-  api.post("/tasks/:id/comments", (req, res) => res.status(201).json(svc.addComment(req.user, id(req.params.id), req.body?.text)));
+  api.post("/tasks/:id/checklist", send(req => svc.addChecklist(req.user, id(req.params.id), req.body?.text), 201));
+  api.patch("/tasks/:id/checklist/:itemId", send(req => svc.updateChecklist(req.user, id(req.params.id), id(req.params.itemId), req.body ?? {})));
+  api.delete("/tasks/:id/checklist/:itemId", send(req => svc.deleteChecklist(req.user, id(req.params.id), id(req.params.itemId))));
+  api.post("/tasks/:id/comments", send(req => svc.addComment(req.user, id(req.params.id), req.body?.text), 201));
 
-  api.get("/notifications", (req, res) => res.json(svc.listNotifications(req.user, req.query.limit)));
-  api.post("/notifications/read", (req, res) => res.json(svc.markNotificationsRead(req.user, req.body?.ids)));
+  api.get("/notifications", send(req => svc.listNotifications(req.user, req.query.limit)));
+  api.post("/notifications/read", send(req => svc.markNotificationsRead(req.user, req.body?.ids)));
 
-  api.get("/reports/summary", (req, res) => res.json(svc.summary(req.user, { from: num(req.query.from), to: num(req.query.to) })));
+  api.get("/reports/summary", send(req => svc.summary(req.user, { from: num(req.query.from), to: num(req.query.to) })));
 
   app.use("/api", api);
   app.use("/api", (req, res) => res.status(404).json({ error: "Bunday manzil yo'q" }));
@@ -92,3 +157,4 @@ export function createApp({ svc, sessionSecret, botToken = "", allowDevLogin = f
   return app;
 }
 const num = v => (v === undefined || v === "" ? undefined : Number(v));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

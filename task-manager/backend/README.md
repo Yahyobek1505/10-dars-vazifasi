@@ -1,6 +1,7 @@
 # IT-Line Vazifalar — backend (MVP)
 
-REST API, Telegram bot va avtomatik eslatmalar. Node.js 22 va Express; ma'lumotlar bazasi SQLite (Node ichida o'rnatilgan, alohida server shart emas).
+REST API, Telegram bot va avtomatik eslatmalar. Node.js 22 va Express.
+Ma'lumotlar bazasi: kompyuterda — SQLite fayli (sozlash shart emas), Vercel'da — PostgreSQL (Neon). `DATABASE_URL` berilsa, Postgres ishlatiladi.
 
 ## Ishga tushirish
 
@@ -10,10 +11,27 @@ npm install
 cp .env.example .env        # SESSION_SECRET'ni o'zgartiring, BOT_TOKEN'ni qo'ying
 npm run seed                # namunaviy xodimlar, doskalar, vazifalar + taklif kodlari
 npm start                   # http://localhost:3000/api/health
-npm test                    # 27 ta test
+npm test                    # 30 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
 ```
 
 `STATIC_DIR=..` bersangiz, server prototiplarni ham beradi: `http://localhost:3000/mini-app.html`.
+
+## Vercel'ga joylashtirish
+
+Vercel loyihasi `task-manager/` papkasidan quriladi (`task-manager/vercel.json`): prototiplar statik sahifa, `/api/*` — serverless funksiya (`task-manager/api/index.js`).
+
+1. Vercel'da **Add New → Project** → GitHub repo → **Root Directory: `task-manager`** → Deploy.
+2. **Storage → Create Database → Neon (Postgres)** → loyihaga ulang (`DATABASE_URL` o'zi qo'shiladi).
+3. **Settings → Environment Variables**:
+   - `SESSION_SECRET` — uzun tasodifiy satr
+   - `CRON_SECRET` — uzun tasodifiy satr (cron va sozlash sahifasi kaliti)
+   - `BOT_TOKEN` — @BotFather tokeni
+4. **Redeploy** qiling, so'ng bir marta oching: `https://<loyiha>.vercel.app/api/setup?key=<CRON_SECRET>`
+   — baza va Direktor akkaunti yaratiladi, bot webhook'ga ulanadi, Direktor uchun Telegram havola chiqadi.
+5. Eslatmalar: Vercel Cron kuniga bir marta (08:00 Toshkent) ishlaydi — ertalabki hisobot uchun. Har daqiqalik eslatma va kechikishlar uchun
+   bepul https://cron-job.org da har 1–5 daqiqaga `https://<loyiha>.vercel.app/api/cron/tick?key=<CRON_SECRET>` ni qo'shing.
+
+Eslatma: bot bir vaqtda faqat bitta joyda ishlay oladi. Vercel'da webhook ulangach, kompyuterdagi `npm start` botni yana polling'ga qaytaradi — sinovni tugatgach `/api/setup` ni qayta oching.
 
 ## Telegram bot
 
@@ -54,6 +72,9 @@ Barcha so'rovlar (kirishdan tashqari) `Authorization: Bearer <token>` talab qila
 | Metod | Manzil | Tavsif |
 |---|---|---|
 | POST | `/api/auth/telegram` | `{ initData }` — Mini App'dan kirish → `{ token, user }` |
+| POST | `/api/telegram/webhook` | Telegram yangilanishlari (maxfiy sarlavha bilan himoyalangan) |
+| GET/POST | `/api/cron/tick` | Eslatmalar, kechikishlar, ertalabki hisobot — `CRON_SECRET` bilan |
+| GET | `/api/setup?key=` | Bir martalik sozlash: baza, Direktor, webhook — `CRON_SECRET` bilan |
 | POST | `/api/auth/dev` | `{ user_id }` — faqat `ALLOW_DEV_LOGIN=1` bo'lsa (lokal sinov) |
 | GET | `/api/me` | Joriy xodim va yorliqlar soni |
 | GET/POST | `/api/users`, PATCH `/api/users/:id` | Xodimlar (qo'shish/o'zgartirish — admin) |
@@ -73,15 +94,15 @@ Barcha so'rovlar (kirishdan tashqari) `Authorization: Bearer <token>` talab qila
 
 ```
 src/
-  index.js      serverni ishga tushirish (API + bot + rejalashtiruvchi)
-  app.js        REST API manzillari
+  index.js      kompyuterda ishga tushirish (API + bot polling + har daqiqalik tick)
+  runtime.js    muhit o'zgaruvchilaridan ilovani yig'ish (kompyuter va Vercel uchun umumiy)
+  app.js        REST API, Telegram webhook, /api/cron/tick, /api/setup
   service.js    biznes mantiq: vazifalar, ruxsatlar, qoidalar, bildirishnomalar
   parse.js      tez yozuv / ovozli matn tahlili
   bot.js        Telegram bot (long polling)
   telegram.js   Bot API mijozi va xabar tugmalari
   auth.js       Telegram initData tekshiruvi, sessiya tokeni
-  scheduler.js  har daqiqalik eslatmalar va ertalabki hisobot
-  db.js         SQLite sxemasi
+  db.js         baza adapterlari: SQLite va PostgreSQL
   tz.js         Toshkent vaqti bilan ishlash
   seed.js       namunaviy ma'lumotlar
 ```
@@ -89,5 +110,4 @@ src/
 ## Keyingi qadamlar
 
 - Prototiplarni (`../index.html`, `../mini-app.html`) localStorage o'rniga shu API'ga ulash
-- Production: PostgreSQL, HTTPS domen, bot uchun webhook
 - 2-bosqich: fayl biriktirish, moslashtiriladigan ustunlar, vaqt hisobi (taymer)

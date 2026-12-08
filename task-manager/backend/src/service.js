@@ -1,8 +1,8 @@
 // Biznes mantiq: vazifalar, ruxsatlar, avtomatik qoidalar va bildirishnomalar.
-// API (routes.js) ham, Telegram bot (bot.js) ham shu yerdagi funksiyalarni chaqiradi.
+// API (app.js) ham, Telegram bot (bot.js) ham shu yerdagi funksiyalarni chaqiradi.
+// Barcha funksiyalar asinxron: baza SQLite ham, PostgreSQL ham bo'lishi mumkin (db.js).
 
 import { randomBytes } from "node:crypto";
-import { tx } from "./db.js";
 import { parseQuick } from "./parse.js";
 import { DAY, MIN, HOUR, atDay, startOfDay, localParts, fmtDue } from "./tz.js";
 
@@ -17,6 +17,7 @@ export const ROLES = ["admin", "manager", "staff"];
 export const WIP_LIMITS = { doing: 3 };
 const ACTIVE = "t.status NOT IN ('done','cancelled')";
 const COLORS = ["#6366f1", "#ec4899", "#14b8a6", "#f59e0b", "#0ea5e9", "#8b5cf6", "#ef4444", "#22c55e"];
+const TIMING_KEYS = ["due_at", "start_at", "end_at", "all_day", "estimate_min", "reminder", "repeat_rule"];
 
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -26,20 +27,22 @@ const forbidden = (msg = "Bu amal uchun ruxsat yo'q") => new HttpError(403, msg)
 const notFound = (msg = "Topilmadi") => new HttpError(404, msg);
 
 /**
- * @param db        node:sqlite bazasi
+ * @param db        db.js dagi adapter (SQLite yoki PostgreSQL)
  * @param notifier  { send(user, text, { task, kind }) } — Telegram'ga yuboradi (bo'lmasa — jim)
  * @param clock     joriy vaqtni qaytaruvchi funksiya (testlar uchun)
  */
 export function createService(db, notifier = null, clock = () => Date.now()) {
   const now = () => clock();
-  const q = (sql, ...p) => db.prepare(sql).all(...p);
-  const one = (sql, ...p) => db.prepare(sql).get(...p);
-  const run = (sql, ...p) => db.prepare(sql).run(...p);
+  const q = (sql, ...p) => db.all(sql, p);
+  const one = (sql, ...p) => db.get(sql, p);
+  const run = (sql, ...p) => db.run(sql, p);
+  const insert = async (sql, ...p) => Number((await db.get(`${sql} RETURNING id`, p)).id);
+  const count = async (sql, ...p) => Number((await db.get(sql, p))?.n ?? 0);
 
   /* ---------------- Foydalanuvchilar ---------------- */
   const getUser = id => one("SELECT * FROM users WHERE id = ?", id);
-  const activeUser = id => {
-    const u = getUser(id);
+  const activeUser = async id => {
+    const u = await getUser(id);
     if (!u || !u.active) throw bad("Mas'ul xodim topilmadi yoki faol emas");
     return u;
   };
@@ -47,83 +50,95 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     id: u.id, full_name: u.full_name, position: u.position, role: u.role, department_id: u.department_id,
     telegram_username: u.telegram_username, color: u.color, active: !!u.active, telegram_linked: !!u.telegram_id,
   });
-  const listUsers = () => q("SELECT * FROM users WHERE active = 1 ORDER BY full_name").map(publicUser);
+  const listUsers = async () => (await q("SELECT * FROM users WHERE active = 1 ORDER BY full_name")).map(publicUser);
+  const cleanUsername = v => (v ? String(v).replace(/^@/, "").trim() || null : null);
 
-  function createUser(actor, input) {
+  async function createUser(actor, input) {
     if (actor.role !== "admin") throw forbidden("Xodim qo'shish faqat admin uchun");
     const full_name = str(input.full_name, "Ism", 2, 120);
     const role = input.role ?? "staff";
     if (!ROLES.includes(role)) throw bad("Rol noto'g'ri");
-    const username = input.telegram_username ? String(input.telegram_username).replace(/^@/, "").trim() : null;
     const invite = randomBytes(4).toString("hex");
-    const count = one("SELECT COUNT(*) AS n FROM users").n;
+    const n = await count("SELECT COUNT(*) AS n FROM users");
     try {
-      const r = run(`INSERT INTO users (full_name, position, role, department_id, telegram_username, invite_code, color, created_at)
-                     VALUES (?,?,?,?,?,?,?,?)`,
-        full_name, input.position ?? null, role, input.department_id ?? null, username, invite, COLORS[count % COLORS.length], now());
-      return { ...publicUser(getUser(r.lastInsertRowid)), invite_code: invite };
+      const id = await insert(`INSERT INTO users (full_name, position, role, department_id, telegram_username, invite_code, color, created_at)
+                               VALUES (?,?,?,?,?,?,?,?)`,
+        full_name, input.position ?? null, role, input.department_id ?? null, cleanUsername(input.telegram_username), invite, COLORS[n % COLORS.length], now());
+      return { ...publicUser(await getUser(id)), invite_code: invite };
     } catch (e) {
-      if (/UNIQUE/.test(e.message)) throw new HttpError(409, "Bu Telegram username allaqachon band");
+      if (/UNIQUE|duplicate key/i.test(e.message)) throw new HttpError(409, "Bu Telegram username allaqachon band");
       throw e;
     }
   }
 
-  function updateUser(actor, id, patch) {
+  async function updateUser(actor, id, patch) {
     if (actor.role !== "admin") throw forbidden("Faqat admin");
-    const u = getUser(id); if (!u) throw notFound("Xodim topilmadi");
+    if (!(await getUser(id))) throw notFound("Xodim topilmadi");
     const f = {};
     if (patch.full_name !== undefined) f.full_name = str(patch.full_name, "Ism", 2, 120);
     if (patch.position !== undefined) f.position = patch.position;
     if (patch.role !== undefined) { if (!ROLES.includes(patch.role)) throw bad("Rol noto'g'ri"); f.role = patch.role; }
     if (patch.department_id !== undefined) f.department_id = patch.department_id;
     if (patch.active !== undefined) f.active = patch.active ? 1 : 0;
-    if (patch.telegram_username !== undefined) f.telegram_username = patch.telegram_username ? String(patch.telegram_username).replace(/^@/, "") : null;
-    setFields("users", id, f);
-    return publicUser(getUser(id));
+    if (patch.telegram_username !== undefined) f.telegram_username = cleanUsername(patch.telegram_username);
+    await setFields("users", id, f);
+    return publicUser(await getUser(id));
+  }
+
+  /** Yangi taklif kodi (admin xodimni qayta ulamoqchi bo'lsa) */
+  async function resetInvite(actor, id) {
+    if (actor.role !== "admin") throw forbidden("Faqat admin");
+    if (!(await getUser(id))) throw notFound("Xodim topilmadi");
+    const invite = randomBytes(4).toString("hex");
+    await run("UPDATE users SET invite_code = ?, telegram_id = NULL WHERE id = ?", invite, id);
+    return { invite_code: invite };
   }
 
   /** Telegram akkauntini xodimga bog'lash: taklif kodi orqali yoki oldindan kiritilgan username orqali */
-  function linkTelegram(from, inviteCode) {
-    let u = one("SELECT * FROM users WHERE telegram_id = ?", from.id);
+  async function linkTelegram(from, inviteCode) {
+    let u = await one("SELECT * FROM users WHERE telegram_id = ?", from.id);
     if (u) return u.active ? u : null;
-    if (inviteCode) u = one("SELECT * FROM users WHERE invite_code = ? AND telegram_id IS NULL", inviteCode);
-    if (!u && from.username) u = one("SELECT * FROM users WHERE telegram_username = ? AND telegram_id IS NULL", from.username);
+    if (inviteCode) u = await one("SELECT * FROM users WHERE invite_code = ? AND telegram_id IS NULL", inviteCode);
+    if (!u && from.username) u = await one("SELECT * FROM users WHERE lower(telegram_username) = lower(?) AND telegram_id IS NULL", from.username);
     if (!u || !u.active) return null;
-    run("UPDATE users SET telegram_id = ?, telegram_username = COALESCE(?, telegram_username), invite_code = NULL WHERE id = ?", from.id, from.username ?? null, u.id);
+    // Username boshqa xodimda band bo'lsa, eskisini saqlaymiz
+    const taken = from.username && await one("SELECT id FROM users WHERE lower(telegram_username) = lower(?) AND id <> ?", from.username, u.id);
+    await run("UPDATE users SET telegram_id = ?, telegram_username = ?, invite_code = NULL WHERE id = ?",
+      from.id, taken ? u.telegram_username : (from.username ?? u.telegram_username), u.id);
     return getUser(u.id);
   }
   const userByTelegram = tgId => one("SELECT * FROM users WHERE telegram_id = ? AND active = 1", tgId);
 
   /* ---------------- Doskalar ---------------- */
   const listBoards = () => q("SELECT * FROM boards ORDER BY id");
-  function createBoard(actor, input) {
+  async function createBoard(actor, input) {
     if (actor.role === "staff") throw forbidden("Doska yaratish rahbar yoki admin uchun");
     const name = str(input.name, "Doska nomi", 2, 80);
     const dep = actor.role === "admin" ? (input.department_id ?? null) : actor.department_id;
-    const r = run("INSERT INTO boards (name, department_id, color, created_at) VALUES (?,?,?,?)", name, dep, input.color ?? null, now());
-    return one("SELECT * FROM boards WHERE id = ?", r.lastInsertRowid);
+    const id = await insert("INSERT INTO boards (name, department_id, color, created_at) VALUES (?,?,?,?)", name, dep, input.color ?? null, now());
+    return one("SELECT * FROM boards WHERE id = ?", id);
   }
   const listDepartments = () => q("SELECT * FROM departments ORDER BY id");
-  const defaultBoard = actor =>
-    one("SELECT id FROM boards WHERE department_id = ? ORDER BY id LIMIT 1", actor.department_id ?? -1)?.id
-    ?? one("SELECT id FROM boards ORDER BY id LIMIT 1")?.id;
+  const defaultBoard = async actor =>
+    (await one("SELECT id FROM boards WHERE department_id = ? ORDER BY id LIMIT 1", actor.department_id ?? -1))?.id
+    ?? (await one("SELECT id FROM boards ORDER BY id LIMIT 1"))?.id;
 
   /* ---------------- Ruxsatlar ---------------- */
   // Ko'rish: admin — hammasi; boshqalar — o'z bo'limi doskalaridagi, o'zi mas'ul yoki o'zi bergan vazifalar
   const visibleSql = actor => actor.role === "admin"
     ? { sql: "1=1", params: [] }
     : { sql: "(t.assignee_id = ? OR t.creator_id = ? OR b.department_id = ?)", params: [actor.id, actor.id, actor.department_id ?? -1] };
-  const boardDept = task => one("SELECT department_id FROM boards WHERE id = ?", task.board_id)?.department_id;
-  const isDeptManager = (actor, task) => actor.role === "manager" && actor.department_id != null && boardDept(task) === actor.department_id;
-  const canView = (actor, t) => actor.role === "admin" || t.assignee_id === actor.id || t.creator_id === actor.id || (actor.department_id != null && boardDept(t) === actor.department_id);
-  const canEdit = (actor, t) => actor.role === "admin" || t.assignee_id === actor.id || t.creator_id === actor.id || isDeptManager(actor, t);
-  const canManage = (actor, t) => actor.role === "admin" || t.creator_id === actor.id || isDeptManager(actor, t);
+  const boardDept = async task => (await one("SELECT department_id FROM boards WHERE id = ?", task.board_id))?.department_id ?? null;
+  const isDeptManager = async (actor, t) => actor.role === "manager" && actor.department_id != null && (await boardDept(t)) === actor.department_id;
+  const canView = async (actor, t) => actor.role === "admin" || t.assignee_id === actor.id || t.creator_id === actor.id || (actor.department_id != null && (await boardDept(t)) === actor.department_id);
+  const canEdit = async (actor, t) => actor.role === "admin" || t.assignee_id === actor.id || t.creator_id === actor.id || isDeptManager(actor, t);
+  const canManage = async (actor, t) => actor.role === "admin" || t.creator_id === actor.id || isDeptManager(actor, t);
 
-  function loadTask(actor, id, need = "view") {
-    const t = one("SELECT * FROM tasks WHERE id = ? AND deleted_at IS NULL", id);
-    if (!t || !canView(actor, t)) throw notFound("Vazifa topilmadi");
-    if (need === "edit" && !canEdit(actor, t)) throw forbidden("Bu vazifani faqat mas'ul, bergan xodim yoki bo'lim rahbari o'zgartira oladi");
-    if (need === "manage" && !canManage(actor, t)) throw forbidden("Bu amalni faqat vazifani bergan xodim yoki bo'lim rahbari bajara oladi");
+  async function loadTask(actor, id, need = "view") {
+    const t = await one("SELECT * FROM tasks WHERE id = ? AND deleted_at IS NULL", id);
+    if (!t || !(await canView(actor, t))) throw notFound("Vazifa topilmadi");
+    if (need === "edit" && !(await canEdit(actor, t))) throw forbidden("Bu vazifani faqat mas'ul, bergan xodim yoki bo'lim rahbari o'zgartira oladi");
+    if (need === "manage" && !(await canManage(actor, t))) throw forbidden("Bu amalni faqat vazifani bergan xodim yoki bo'lim rahbari bajara oladi");
     return t;
   }
 
@@ -131,28 +146,29 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
   const log = (taskId, userId, action, details = null) =>
     run("INSERT INTO activity_log (task_id, user_id, action, details, created_at) VALUES (?,?,?,?,?)", taskId, userId, action, details, now());
 
-  function notify(userId, task, kind, text) {
-    const r = run("INSERT INTO notifications (user_id, task_id, kind, text, created_at) VALUES (?,?,?,?,?)", userId, task?.id ?? null, kind, text, now());
-    const user = getUser(userId);
-    if (notifier && user?.telegram_id && user.active) {
-      Promise.resolve(notifier.send(user, text, { task, kind }))
-        .then(ok => ok && run("UPDATE notifications SET sent_tg = 1 WHERE id = ?", r.lastInsertRowid))
-        .catch(e => console.error("Telegram xabari yuborilmadi:", e.message));
+  // Telegram'ga yuborish kutiladi: serverless muhitda javobdan keyin jarayon to'xtatilishi mumkin
+  async function notify(userId, task, kind, text) {
+    const nid = await insert("INSERT INTO notifications (user_id, task_id, kind, text, created_at) VALUES (?,?,?,?,?)", userId, task?.id ?? null, kind, text, now());
+    const user = await getUser(userId);
+    if (!notifier || !user?.telegram_id || !user.active) return;
+    try {
+      if (await notifier.send(user, text, { task, kind })) await run("UPDATE notifications SET sent_tg = 1 WHERE id = ?", nid);
+    } catch (e) {
+      console.error("Telegram xabari yuborilmadi:", e.message);
     }
   }
-  const name = id => getUser(id)?.full_name ?? "—";
+  const name = async id => (await getUser(id))?.full_name ?? "—";
   const taskLine = t => `«${t.title}»\n📅 ${fmtDue(t, now())} · 🚩 ${PRIORITY_NAMES[t.priority]}`;
 
-  const listNotifications = (actor, limit = 50) =>
-    q("SELECT id, task_id, kind, text, read, created_at FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?", actor.id, Math.min(+limit || 50, 200))
+  const listNotifications = async (actor, limit = 50) =>
+    (await q("SELECT id, task_id, kind, text, read, created_at FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?", actor.id, Math.min(+limit || 50, 200)))
       .map(n => ({ ...n, read: !!n.read }));
-  const markNotificationsRead = (actor, ids) => {
+  async function markNotificationsRead(actor, ids) {
     if (Array.isArray(ids) && ids.length) {
-      const st = db.prepare("UPDATE notifications SET read = 1 WHERE user_id = ? AND id = ?");
-      ids.forEach(id => st.run(actor.id, id));
-    } else run("UPDATE notifications SET read = 1 WHERE user_id = ?", actor.id);
-    return { unread: one("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0", actor.id).n };
-  };
+      for (const id of ids) await run("UPDATE notifications SET read = 1 WHERE user_id = ? AND id = ?", actor.id, Number(id));
+    } else await run("UPDATE notifications SET read = 1 WHERE user_id = ?", actor.id);
+    return { unread: await count("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0", actor.id) };
+  }
 
   /* ---------------- Vazifalar: o'qish ---------------- */
   const LIST_SQL = `
@@ -167,7 +183,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     const { tag_list, ...rest } = t;
     return {
       ...rest, all_day: !!t.all_day, escalated: !!t.escalated,
-      tags: tag_list ? tag_list.split(",") : [],
+      tags: tag_list ? tag_list.split(",").sort() : [],
       is_late: !!(t.due_at && t.due_at < now() && !["done", "cancelled"].includes(t.status)),
       due_label: t.due_at ? fmtDue(t, now()) : null,
     };
@@ -188,7 +204,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     }
   }
 
-  function listTasks(actor, f = {}) {
+  async function listTasks(actor, f = {}) {
     const vis = visibleSql(actor);
     const [tw, tp] = tabWhere(actor, f.tab);
     const where = ["t.deleted_at IS NULL", vis.sql, tw];
@@ -202,28 +218,28 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     const prio = "CASE t.priority WHEN 'high' THEN 0 WHEN 'mid' THEN 1 WHEN 'low' THEN 2 ELSE 3 END";
     const order = { priority: `${prio}, t.due_at IS NULL, t.due_at`, created: "t.created_at DESC", due: `t.due_at IS NULL, t.due_at, ${prio}` }[f.sort ?? "due"];
     if (!order) throw bad("Saralash noto'g'ri");
-    const limit = Math.min(+f.limit || 200, 500);
-    return q(`${LIST_SQL} WHERE ${where.join(" AND ")} ORDER BY ${order}, t.id LIMIT ${limit}`, ...params).map(shape);
+    const limit = Math.min(Math.max(+f.limit || 200, 1), 500);
+    return (await q(`${LIST_SQL} WHERE ${where.join(" AND ")} ORDER BY ${order}, t.id LIMIT ${limit}`, ...params)).map(shape);
   }
 
-  function counts(actor) {
+  async function counts(actor) {
     const vis = visibleSql(actor);
     const res = {};
     for (const tab of ["active", "mine", "today", "late", "review"]) {
       const [tw, tp] = tabWhere(actor, tab);
-      res[tab] = one(`SELECT COUNT(*) AS n FROM tasks t JOIN boards b ON b.id = t.board_id WHERE t.deleted_at IS NULL AND ${vis.sql} AND ${tw}`, ...vis.params, ...tp).n;
+      res[tab] = await count(`SELECT COUNT(*) AS n FROM tasks t JOIN boards b ON b.id = t.board_id WHERE t.deleted_at IS NULL AND ${vis.sql} AND ${tw}`, ...vis.params, ...tp);
     }
-    res.unread = one("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0", actor.id).n;
+    res.unread = await count("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0", actor.id);
     return res;
   }
 
-  function getTask(actor, id) {
-    loadTask(actor, id);
-    const t = shape(one(`${LIST_SQL} WHERE t.id = ?`, id));
-    t.checklist = q("SELECT id, text, done, position FROM checklist_items WHERE task_id = ? ORDER BY position, id", id).map(c => ({ ...c, done: !!c.done }));
-    t.comments = q("SELECT c.id, c.text, c.created_at, c.user_id, u.full_name AS user_name FROM comments c JOIN users u ON u.id = c.user_id WHERE task_id = ? ORDER BY c.id", id);
-    t.activity = q("SELECT a.action, a.details, a.created_at, u.full_name AS user_name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE task_id = ? ORDER BY a.id DESC LIMIT 50", id);
-    t.permissions = { edit: canEdit(actor, t), manage: canManage(actor, t) };
+  async function getTask(actor, id) {
+    await loadTask(actor, id);
+    const t = shape(await one(`${LIST_SQL} WHERE t.id = ?`, id));
+    t.checklist = (await q("SELECT id, text, done, position FROM checklist_items WHERE task_id = ? ORDER BY position, id", id)).map(c => ({ ...c, done: !!c.done }));
+    t.comments = await q("SELECT c.id, c.text, c.created_at, c.user_id, u.full_name AS user_name FROM comments c JOIN users u ON u.id = c.user_id WHERE c.task_id = ? ORDER BY c.id", id);
+    t.activity = await q("SELECT a.action, a.details, a.created_at, u.full_name AS user_name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.task_id = ? ORDER BY a.id DESC LIMIT 50", id);
+    t.permissions = { edit: await canEdit(actor, t), manage: await canManage(actor, t) };
     return t;
   }
 
@@ -258,40 +274,42 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     return out;
   }
 
-  function createTask(actor, input = {}) {
+  async function createTask(actor, input = {}) {
     let parsed = null;
-    if (input.text) parsed = parseQuick(input.text, q("SELECT id, full_name, telegram_username FROM users WHERE active = 1"), now());
+    if (input.text) parsed = parseQuick(input.text, await q("SELECT id, full_name, telegram_username FROM users WHERE active = 1"), now());
     const title = str(input.title ?? parsed?.title, "Sarlavha", 1, 300);
     const priority = input.priority ?? parsed?.priority ?? "none";
     if (!PRIORITIES.includes(priority)) throw bad("Ustuvorlik noto'g'ri");
-    const assignee = activeUser(input.assignee_id ?? parsed?.assigneeId ?? actor.id);
-    const boardId = input.board_id ?? defaultBoard(actor);
-    if (!boardId || !one("SELECT id FROM boards WHERE id = ?", boardId)) throw bad("Doska topilmadi");
+    const assignee = await activeUser(input.assignee_id ?? parsed?.assigneeId ?? actor.id);
+    const boardId = input.board_id ?? await defaultBoard(actor);
+    if (!boardId || !(await one("SELECT id FROM boards WHERE id = ?", boardId))) throw bad("Doska topilmadi");
     const timing = normalizeTiming({
-      due_at: parsed?.dueAt ?? null, ...(parsed?.estimateMin != null ? { estimate_min: parsed.estimateMin } : {}), ...pick(input, ["due_at", "start_at", "end_at", "all_day", "estimate_min", "reminder", "repeat_rule"]),
+      due_at: parsed?.dueAt ?? null,
+      ...(parsed?.estimateMin != null ? { estimate_min: parsed.estimateMin } : {}),
+      ...pick(input, TIMING_KEYS),
     });
     const tags = cleanTags(input.tags ?? parsed?.tags ?? []);
+    const checklist = (input.checklist ?? []).map(c => str(typeof c === "string" ? c : c?.text, "Qadam", 1, 300));
     const ts = now();
 
-    const id = tx(db, () => {
-      const r = run(`INSERT INTO tasks (board_id, title, description, priority, assignee_id, creator_id, due_at, start_at, end_at, all_day,
-                     estimate_min, reminder, repeat_rule, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    const id = await db.transaction(async () => {
+      const id = await insert(`INSERT INTO tasks (board_id, title, description, priority, assignee_id, creator_id, due_at, start_at, end_at, all_day,
+                               estimate_min, reminder, repeat_rule, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         boardId, title, String(input.description ?? "").slice(0, 10000), priority, assignee.id, actor.id,
         timing.due_at ?? null, timing.start_at ?? null, timing.end_at ?? null, timing.all_day ?? 0,
         timing.estimate_min ?? null, timing.reminder ?? "ontime", timing.repeat_rule ?? "none", ts, ts);
-      const id = Number(r.lastInsertRowid);
-      setTags(id, tags);
-      (input.checklist ?? []).forEach((c, i) => run("INSERT INTO checklist_items (task_id, text, position) VALUES (?,?,?)", id, str(typeof c === "string" ? c : c.text, "Qadam", 1, 300), i));
-      log(id, actor.id, "created", input.via ?? null);
+      await setTags(id, tags);
+      for (const [i, text] of checklist.entries()) await run("INSERT INTO checklist_items (task_id, text, position) VALUES (?,?,?)", id, text, i);
+      await log(id, actor.id, "created", input.via ?? null);
       return id;
     });
-    const t = one("SELECT * FROM tasks WHERE id = ?", id);
-    if (assignee.id !== actor.id) notify(assignee.id, t, "task_assigned", `🆕 Sizga yangi vazifa (${actor.full_name}):\n${taskLine(t)}`);
+    const t = await one("SELECT * FROM tasks WHERE id = ?", id);
+    if (assignee.id !== actor.id) await notify(assignee.id, t, "task_assigned", `🆕 Sizga yangi vazifa (${actor.full_name}):\n${taskLine(t)}`);
     return getTask(actor, id);
   }
 
-  function updateTask(actor, id, patch = {}) {
-    const t = loadTask(actor, id, "edit");
+  async function updateTask(actor, id, patch = {}) {
+    const t = await loadTask(actor, id, "edit");
     const f = {};
     const changes = [];
     if (patch.title !== undefined) { f.title = str(patch.title, "Sarlavha", 1, 300); if (f.title !== t.title) changes.push("sarlavha"); }
@@ -301,205 +319,236 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
       if (patch.priority !== t.priority) { f.priority = patch.priority; changes.push(`ustuvorlik: ${PRIORITY_NAMES[patch.priority]}`); }
     }
     if (patch.board_id !== undefined && patch.board_id !== t.board_id) {
-      if (!one("SELECT id FROM boards WHERE id = ?", patch.board_id)) throw bad("Doska topilmadi");
+      if (!(await one("SELECT id FROM boards WHERE id = ?", patch.board_id))) throw bad("Doska topilmadi");
       f.board_id = patch.board_id; changes.push("doska");
     }
     let newAssignee = null;
     if (patch.assignee_id !== undefined && patch.assignee_id !== t.assignee_id) {
-      if (!canManage(actor, t)) throw forbidden("Mas'ulni faqat vazifani bergan xodim yoki bo'lim rahbari o'zgartira oladi");
-      newAssignee = activeUser(patch.assignee_id);
+      if (!(await canManage(actor, t))) throw forbidden("Mas'ulni faqat vazifani bergan xodim yoki bo'lim rahbari o'zgartira oladi");
+      newAssignee = await activeUser(patch.assignee_id);
       f.assignee_id = newAssignee.id; changes.push(`mas'ul: ${newAssignee.full_name}`);
     }
-    const timing = normalizeTiming(pick(patch, ["due_at", "start_at", "end_at", "all_day", "estimate_min", "reminder", "repeat_rule"]), t);
+    const timing = normalizeTiming(pick(patch, TIMING_KEYS), t);
     if (timing.due_at !== undefined && timing.due_at !== t.due_at) changes.push(`muddat: ${timing.due_at ? fmtDue({ ...t, ...timing }, now()) : "olib tashlandi"}`);
     Object.assign(f, timing);
+    const tags = patch.tags !== undefined ? cleanTags(patch.tags) : null;
 
-    tx(db, () => {
-      if (Object.keys(f).length) setFields("tasks", id, { ...f, updated_at: now() });
-      if (patch.tags !== undefined) { setTags(id, cleanTags(patch.tags)); changes.push("teglar"); }
-      if (changes.length) log(id, actor.id, "updated", changes.join("; "));
+    await db.transaction(async () => {
+      if (Object.keys(f).length) await setFields("tasks", id, { ...f, updated_at: now() });
+      if (tags) { await setTags(id, tags); changes.push("teglar"); }
+      if (changes.length) await log(id, actor.id, "updated", changes.join("; "));
     });
-    const fresh = one("SELECT * FROM tasks WHERE id = ?", id);
-    if (newAssignee && newAssignee.id !== actor.id) notify(newAssignee.id, fresh, "task_assigned", `🆕 Sizga vazifa topshirildi (${actor.full_name}):\n${taskLine(fresh)}`);
+    const fresh = await one("SELECT * FROM tasks WHERE id = ?", id);
+    if (newAssignee && newAssignee.id !== actor.id) await notify(newAssignee.id, fresh, "task_assigned", `🆕 Sizga vazifa topshirildi (${actor.full_name}):\n${taskLine(fresh)}`);
     if (patch.status !== undefined) return moveTask(actor, id, patch.status);
     return getTask(actor, id);
   }
 
-  function moveTask(actor, id, status, { system = false } = {}) {
-    const t = system ? one("SELECT * FROM tasks WHERE id = ?", id) : loadTask(actor, id, "edit");
+  async function moveTask(actor, id, status, { system = false } = {}) {
+    const t = system ? await one("SELECT * FROM tasks WHERE id = ?", id) : await loadTask(actor, id, "edit");
     if (!STATUSES.includes(status)) throw bad("Holat noto'g'ri");
     if (t.status === status) return system ? null : getTask(actor, id);
     const limit = WIP_LIMITS[status];
     if (limit && !system) {
-      const n = one("SELECT COUNT(*) AS n FROM tasks WHERE assignee_id = ? AND status = ? AND deleted_at IS NULL AND id <> ?", t.assignee_id, status, id).n;
-      if (n >= limit) throw new HttpError(409, `${name(t.assignee_id)}da "${STATUS_NAMES[status]}" holatida allaqachon ${n} ta vazifa bor (limit: ${limit}). Avval birini yakunlang.`);
+      const n = await count("SELECT COUNT(*) AS n FROM tasks WHERE assignee_id = ? AND status = ? AND deleted_at IS NULL AND id <> ?", t.assignee_id, status, id);
+      if (n >= limit) throw new HttpError(409, `${await name(t.assignee_id)}da "${STATUS_NAMES[status]}" holatida allaqachon ${n} ta vazifa bor (limit: ${limit}). Avval birini yakunlang.`);
     }
     const ts = now();
-    let next = null;
-    tx(db, () => {
-      run("UPDATE tasks SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?", status, status === "done" ? ts : null, ts, id);
-      log(id, system ? null : actor.id, "status", `${STATUS_NAMES[t.status]} → ${STATUS_NAMES[status]}${system ? " (avtomatik)" : ""}`);
-      if (status === "done" && t.repeat_rule !== "none" && t.due_at) next = spawnRepeat(t);
+    const next = await db.transaction(async () => {
+      await run("UPDATE tasks SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?", status, status === "done" ? ts : null, ts, id);
+      await log(id, system ? null : actor.id, "status", `${STATUS_NAMES[t.status]} → ${STATUS_NAMES[status]}${system ? " (avtomatik)" : ""}`);
+      return status === "done" && t.repeat_rule !== "none" && t.due_at ? spawnRepeat(t) : null;
     });
     const actorId = system ? null : actor.id;
-    if (status === "done" && t.creator_id !== actorId && t.creator_id !== t.assignee_id)
-      notify(t.creator_id, t, "task_done", `✅ ${name(t.assignee_id)} vazifani bajardi:\n«${t.title}»`);
-    if (status === "review" && t.creator_id !== actorId && t.creator_id !== t.assignee_id)
-      notify(t.creator_id, t, "task_review", `👀 Tekshirishingiz kerak (${name(t.assignee_id)}):\n«${t.title}»`);
-    if (status === "doing" && t.status === "new" && t.creator_id !== actorId && t.creator_id !== t.assignee_id)
-      notify(t.creator_id, t, "task_accepted", `👍 ${name(t.assignee_id)} vazifani qabul qildi:\n«${t.title}»`);
+    const tellCreator = t.creator_id !== actorId && t.creator_id !== t.assignee_id;
+    if (tellCreator && status === "done") await notify(t.creator_id, t, "task_done", `✅ ${await name(t.assignee_id)} vazifani bajardi:\n«${t.title}»`);
+    if (tellCreator && status === "review") await notify(t.creator_id, t, "task_review", `👀 Tekshirishingiz kerak (${await name(t.assignee_id)}):\n«${t.title}»`);
+    if (tellCreator && status === "doing" && t.status === "new") await notify(t.creator_id, t, "task_accepted", `👍 ${await name(t.assignee_id)} vazifani qabul qildi:\n«${t.title}»`);
     if (system) return next;
-    const res = getTask(actor, id);
+    const res = await getTask(actor, id);
     if (next) res.next_task_id = next;
     return res;
   }
 
   /** Takrorlanuvchi vazifa bajarilganda keyingisini yaratish */
-  function spawnRepeat(t) {
+  async function spawnRepeat(t) {
     const shift = nextOccurrence(t.due_at, t.repeat_rule) - t.due_at;
     const ts = now();
-    const r = run(`INSERT INTO tasks (board_id, title, description, priority, assignee_id, creator_id, due_at, start_at, end_at, all_day,
-                   estimate_min, reminder, repeat_rule, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    const nid = await insert(`INSERT INTO tasks (board_id, title, description, priority, assignee_id, creator_id, due_at, start_at, end_at, all_day,
+                              estimate_min, reminder, repeat_rule, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       t.board_id, t.title, t.description, t.escalated ? "mid" : t.priority, t.assignee_id, t.creator_id, t.due_at + shift,
-      t.start_at && t.start_at + shift, t.end_at && t.end_at + shift, t.all_day, t.estimate_min, t.reminder, t.repeat_rule, ts, ts);
-    const nid = Number(r.lastInsertRowid);
-    run("INSERT INTO task_tags (task_id, tag) SELECT ?, tag FROM task_tags WHERE task_id = ?", nid, t.id);
-    run("INSERT INTO checklist_items (task_id, text, position) SELECT ?, text, position FROM checklist_items WHERE task_id = ?", nid, t.id);
-    log(nid, null, "created", `takrorlanuvchi vazifa (#${t.id} dan)`);
+      t.start_at ? t.start_at + shift : null, t.end_at ? t.end_at + shift : null, t.all_day, t.estimate_min, t.reminder, t.repeat_rule, ts, ts);
+    await run("INSERT INTO task_tags (task_id, tag) SELECT CAST(? AS INTEGER), tag FROM task_tags WHERE task_id = ?", nid, t.id);
+    await run("INSERT INTO checklist_items (task_id, text, position) SELECT CAST(? AS INTEGER), text, position FROM checklist_items WHERE task_id = ?", nid, t.id);
+    await log(nid, null, "created", `takrorlanuvchi vazifa (#${t.id} dan)`);
     return nid;
   }
 
-  function postponeTask(actor, id) {
-    const t = loadTask(actor, id, "edit");
+  async function postponeTask(actor, id) {
+    const t = await loadTask(actor, id, "edit");
     const base = t.due_at ? localParts(t.due_at) : { h: 18, mi: 0 };
     const due = atDay(1, base.h, base.mi, now());
     const patch = t.start_at ? { start_at: t.start_at + (due - t.due_at), end_at: due } : { due_at: due };
     return updateTask(actor, id, patch);
   }
 
-  function deleteTask(actor, id) {
-    loadTask(actor, id, "manage");
-    run("UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id = ?", now(), now(), id);
-    log(id, actor.id, "deleted");
+  async function deleteTask(actor, id) {
+    await loadTask(actor, id, "manage");
+    await run("UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id = ?", now(), now(), id);
+    await log(id, actor.id, "deleted");
     return { ok: true };
   }
 
   /* ---------------- Checklist va izohlar ---------------- */
-  function addChecklist(actor, taskId, text) {
-    loadTask(actor, taskId, "edit");
-    const pos = one("SELECT COALESCE(MAX(position), -1) + 1 AS p FROM checklist_items WHERE task_id = ?", taskId).p;
-    run("INSERT INTO checklist_items (task_id, text, position) VALUES (?,?,?)", taskId, str(text, "Qadam", 1, 300), pos);
+  async function addChecklist(actor, taskId, text) {
+    await loadTask(actor, taskId, "edit");
+    const pos = Number((await one("SELECT COALESCE(MAX(position), -1) + 1 AS p FROM checklist_items WHERE task_id = ?", taskId)).p);
+    await run("INSERT INTO checklist_items (task_id, text, position) VALUES (?,?,?)", taskId, str(text, "Qadam", 1, 300), pos);
     return getTask(actor, taskId);
   }
-  function updateChecklist(actor, taskId, itemId, patch) {
-    const t = loadTask(actor, taskId, "edit");
-    const item = one("SELECT * FROM checklist_items WHERE id = ? AND task_id = ?", itemId, taskId);
-    if (!item) throw notFound("Qadam topilmadi");
-    if (patch.text !== undefined) run("UPDATE checklist_items SET text = ? WHERE id = ?", str(patch.text, "Qadam", 1, 300), itemId);
-    if (patch.done !== undefined) run("UPDATE checklist_items SET done = ? WHERE id = ?", patch.done ? 1 : 0, itemId);
+  async function updateChecklist(actor, taskId, itemId, patch) {
+    const t = await loadTask(actor, taskId, "edit");
+    if (!(await one("SELECT id FROM checklist_items WHERE id = ? AND task_id = ?", itemId, taskId))) throw notFound("Qadam topilmadi");
+    if (patch.text !== undefined) await run("UPDATE checklist_items SET text = ? WHERE id = ?", str(patch.text, "Qadam", 1, 300), itemId);
+    if (patch.done !== undefined) await run("UPDATE checklist_items SET done = ? WHERE id = ?", patch.done ? 1 : 0, itemId);
     // Qoida: hamma qadam bajarilsa — vazifa "Tekshiruvda"ga o'tadi
-    const c = one("SELECT COUNT(*) AS total, SUM(done) AS done FROM checklist_items WHERE task_id = ?", taskId);
-    if (patch.done && c.total > 0 && c.total === c.done && ["new", "doing"].includes(t.status)) {
-      log(taskId, actor.id, "auto", "Checklist to'liq bajarildi");
-      moveTask(actor, taskId, "review", { system: true });
+    const c = await one("SELECT COUNT(*) AS total, COALESCE(SUM(done), 0) AS done FROM checklist_items WHERE task_id = ?", taskId);
+    if (patch.done && Number(c.total) > 0 && Number(c.total) === Number(c.done) && ["new", "doing"].includes(t.status)) {
+      await log(taskId, actor.id, "auto", "Checklist to'liq bajarildi");
+      await moveTask(actor, taskId, "review", { system: true });
     }
     return getTask(actor, taskId);
   }
-  function deleteChecklist(actor, taskId, itemId) {
-    loadTask(actor, taskId, "edit");
-    run("DELETE FROM checklist_items WHERE id = ? AND task_id = ?", itemId, taskId);
+  async function deleteChecklist(actor, taskId, itemId) {
+    await loadTask(actor, taskId, "edit");
+    await run("DELETE FROM checklist_items WHERE id = ? AND task_id = ?", itemId, taskId);
     return getTask(actor, taskId);
   }
-  function addComment(actor, taskId, text) {
-    const t = loadTask(actor, taskId);
+  async function addComment(actor, taskId, text) {
+    const t = await loadTask(actor, taskId);
     const body = str(text, "Izoh", 1, 4000);
-    run("INSERT INTO comments (task_id, user_id, text, created_at) VALUES (?,?,?,?)", taskId, actor.id, body, now());
-    log(taskId, actor.id, "comment");
+    await run("INSERT INTO comments (task_id, user_id, text, created_at) VALUES (?,?,?,?)", taskId, actor.id, body, now());
+    await log(taskId, actor.id, "comment");
     for (const uid of new Set([t.assignee_id, t.creator_id])) {
-      if (uid !== actor.id) notify(uid, t, "comment", `💬 ${actor.full_name} izoh qoldirdi («${t.title}»):\n${body.slice(0, 300)}`);
+      if (uid !== actor.id) await notify(uid, t, "comment", `💬 ${actor.full_name} izoh qoldirdi («${t.title}»):\n${body.slice(0, 300)}`);
     }
     return getTask(actor, taskId);
   }
 
   /* ---------------- Rejalashtirilgan ishlar ---------------- */
   /** Muddati o'tgan vazifalar: ustuvorlik "Dolzarb"ga ko'tariladi, mas'ul va bergan xodimga xabar */
-  function runOverdue() {
-    const rows = q(`SELECT * FROM tasks t WHERE deleted_at IS NULL AND ${ACTIVE} AND due_at IS NOT NULL AND due_at < ? AND escalated = 0`, now());
+  async function runOverdue() {
+    const rows = await q(`SELECT * FROM tasks t WHERE deleted_at IS NULL AND ${ACTIVE} AND due_at IS NOT NULL AND due_at < ? AND escalated = 0`, now());
     for (const t of rows) {
-      run("UPDATE tasks SET escalated = 1, priority = 'high', updated_at = ? WHERE id = ?", now(), t.id);
-      log(t.id, null, "auto", t.priority === "high" ? "Muddat o'tdi" : "Muddat o'tdi — ustuvorlik \"Dolzarb\"ga ko'tarildi");
-      notify(t.assignee_id, t, "overdue", `⏰ Muddat o'tdi:\n«${t.title}»\nIloji boricha tezroq yakunlang yoki muddatni yangilang.`);
-      if (t.creator_id !== t.assignee_id) notify(t.creator_id, t, "overdue", `⏰ ${name(t.assignee_id)}dagi vazifa muddati o'tdi:\n«${t.title}»`);
+      // Shart takrorlanadi: bir vaqtda ishlagan ikkita cron bir vazifani ikki marta xabar qilmasin
+      const { changes } = await run("UPDATE tasks SET escalated = 1, priority = 'high', updated_at = ? WHERE id = ? AND escalated = 0", now(), t.id);
+      if (!changes) continue;
+      await log(t.id, null, "auto", t.priority === "high" ? "Muddat o'tdi" : "Muddat o'tdi — ustuvorlik \"Dolzarb\"ga ko'tarildi");
+      await notify(t.assignee_id, t, "overdue", `⏰ Muddat o'tdi:\n«${t.title}»\nIloji boricha tezroq yakunlang yoki muddatni yangilang.`);
+      if (t.creator_id !== t.assignee_id) await notify(t.creator_id, t, "overdue", `⏰ ${await name(t.assignee_id)}dagi vazifa muddati o'tdi:\n«${t.title}»`);
     }
     return rows.length;
   }
 
   /** Muddatdan oldingi eslatmalar */
-  function runReminders() {
-    const rows = q(`SELECT * FROM tasks t WHERE deleted_at IS NULL AND ${ACTIVE} AND due_at IS NOT NULL AND reminder <> 'none' AND reminded_at IS NULL AND due_at > ?`, now() - 5 * MIN);
+  async function runReminders() {
+    const rows = await q(`SELECT * FROM tasks t WHERE deleted_at IS NULL AND ${ACTIVE} AND due_at IS NOT NULL AND reminder <> 'none' AND reminded_at IS NULL AND due_at > ?`, now() - 5 * MIN);
     let n = 0;
     for (const t of rows) {
       const off = REMINDERS[t.reminder];
       if (t.due_at - off > now()) continue;
-      run("UPDATE tasks SET reminded_at = ? WHERE id = ?", now(), t.id);
-      notify(t.assignee_id, t, "reminder", `🔔 Eslatma: ${off ? "muddat yaqinlashdi" : "vazifa vaqti keldi"}\n${taskLine(t)}`);
+      const { changes } = await run("UPDATE tasks SET reminded_at = ? WHERE id = ? AND reminded_at IS NULL", now(), t.id);
+      if (!changes) continue;
+      await notify(t.assignee_id, t, "reminder", `🔔 Eslatma: ${off ? "muddat yaqinlashdi" : "vazifa vaqti keldi"}\n${taskLine(t)}`);
       n++;
     }
     return n;
   }
 
   /** Ertalabki hisobot: har bir xodimga bugungi va kechikkan vazifalari */
-  function dailyDigest() {
-    const users = q("SELECT * FROM users WHERE active = 1 AND telegram_id IS NOT NULL");
+  async function dailyDigest() {
+    const users = await q("SELECT * FROM users WHERE active = 1 AND telegram_id IS NOT NULL");
     const today = startOfDay(now());
     let sent = 0;
     for (const u of users) {
-      const todays = q(`SELECT * FROM tasks t WHERE deleted_at IS NULL AND ${ACTIVE} AND assignee_id = ? AND due_at >= ? AND due_at < ? ORDER BY due_at`, u.id, today, today + DAY);
-      const late = one(`SELECT COUNT(*) AS n FROM tasks t WHERE deleted_at IS NULL AND ${ACTIVE} AND assignee_id = ? AND due_at < ?`, u.id, now()).n;
+      const todays = await q(`SELECT * FROM tasks t WHERE deleted_at IS NULL AND ${ACTIVE} AND assignee_id = ? AND due_at >= ? AND due_at < ? ORDER BY due_at`, u.id, today, today + DAY);
+      const late = await count(`SELECT COUNT(*) AS n FROM tasks t WHERE deleted_at IS NULL AND ${ACTIVE} AND assignee_id = ? AND due_at < ?`, u.id, now());
       if (!todays.length && !late) continue;
       const lines = todays.slice(0, 10).map((t, i) => `${i + 1}. ${t.title} — ${fmtDue(t, now()).replace("Bugun, ", "")}`);
-      notify(u.id, null, "digest", `☀️ Xayrli tong, ${u.full_name.split(" ")[0]}!\nBugun: ${todays.length} ta vazifa${late ? `, kechikkan: ${late} ta` : ""}.${lines.length ? "\n\n" + lines.join("\n") : ""}`);
+      await notify(u.id, null, "digest", `☀️ Xayrli tong, ${u.full_name.split(" ")[0]}!\nBugun: ${todays.length} ta vazifa${late ? `, kechikkan: ${late} ta` : ""}.${lines.length ? "\n\n" + lines.join("\n") : ""}`);
       sent++;
     }
     return sent;
   }
 
+  /** Rejalashtiruvchi bir qadami: eslatmalar, kechikishlar va (kuniga bir marta) ertalabki hisobot */
+  async function tick({ digestHour = 8 } = {}) {
+    const res = { reminders: await runReminders(), overdue: await runOverdue(), digest: 0 };
+    const today = String(startOfDay(now()));
+    if (localParts(now()).h >= digestHour) {
+      // Atomar: faqat bitta chaqiruv kunlik hisobotni yuboradi
+      const { changes } = await run(
+        "INSERT INTO meta (key, value) VALUES ('last_digest_day', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE meta.value <> excluded.value",
+        today);
+      if (changes) res.digest = await dailyDigest();
+    }
+    return res;
+  }
+
   /* ---------------- Hisobot ---------------- */
-  function summary(actor, { from, to } = {}) {
+  async function summary(actor, { from, to } = {}) {
     if (actor.role === "staff") throw forbidden("Hisobotlar rahbar va admin uchun");
-    const f = num(from) ? from : startOfDay(now()) - 30 * DAY, t = num(to) ? to : now();
+    const f = num(from) ? Math.trunc(from) : startOfDay(now()) - 30 * DAY, t = num(to) ? Math.trunc(to) : now();
     const depFilter = actor.role === "manager" ? "AND b.department_id = ?" : "";
     const params = actor.role === "manager" ? [actor.department_id ?? -1] : [];
-    // f, t va now() — tekshirilgan sonlar, shuning uchun SQL ichiga to'g'ridan-to'g'ri qo'yiladi
+    // f, t va now() — tekshirilgan butun sonlar, shuning uchun SQL ichiga to'g'ridan-to'g'ri qo'yiladi
     const inRange = `t.status = 'done' AND t.completed_at BETWEEN ${f} AND ${t}`;
-    const rows = q(`
+    const rows = await q(`
       SELECT u.id AS user_id, u.full_name,
         SUM(CASE WHEN ${inRange} THEN 1 ELSE 0 END) AS done,
         SUM(CASE WHEN ${inRange} AND t.due_at IS NOT NULL AND t.completed_at <= t.due_at THEN 1 ELSE 0 END) AS done_on_time,
         SUM(CASE WHEN ${inRange} AND t.due_at IS NOT NULL THEN 1 ELSE 0 END) AS done_with_due,
         SUM(CASE WHEN ${ACTIVE} THEN 1 ELSE 0 END) AS open,
-        SUM(CASE WHEN ${ACTIVE} AND t.due_at < ${now()} THEN 1 ELSE 0 END) AS late,
+        SUM(CASE WHEN ${ACTIVE} AND t.due_at < ${Math.trunc(now())} THEN 1 ELSE 0 END) AS late,
         SUM(CASE WHEN ${inRange} THEN COALESCE(t.estimate_min, 0) ELSE 0 END) AS done_estimate_min
       FROM users u JOIN tasks t ON t.assignee_id = u.id AND t.deleted_at IS NULL JOIN boards b ON b.id = t.board_id
-      WHERE 1=1 ${depFilter} GROUP BY u.id ORDER BY u.full_name`, ...params);
+      WHERE 1=1 ${depFilter} GROUP BY u.id, u.full_name ORDER BY u.full_name`, ...params);
     return rows.map(r => ({ ...r, on_time_pct: r.done_with_due ? Math.round(r.done_on_time / r.done_with_due * 100) : null }));
   }
 
-  /* ---------------- Yordamchilar ---------------- */
-  function setTags(id, tags) {
-    run("DELETE FROM task_tags WHERE task_id = ?", id);
-    const st = db.prepare("INSERT OR IGNORE INTO task_tags (task_id, tag) VALUES (?,?)");
-    tags.forEach(g => st.run(id, g));
+  /* ---------------- Boshlang'ich sozlash ---------------- */
+  /** Bo'sh bazaga: filial, bo'limlar, doskalar va bitta admin (Direktor). Taklif kodini qaytaradi. */
+  async function bootstrap({ adminName = "Direktor" } = {}) {
+    if (await count("SELECT COUNT(*) AS n FROM users")) return null;
+    return db.transaction(async () => {
+      const ts = now();
+      const branch = await insert("INSERT INTO branches (name, address, radius_m) VALUES (?,?,?)", "IT-Line — Bosh filial", "Toshkent", 300);
+      const deps = {};
+      for (const [k, n, color] of [["edu", "O'quv bo'limi", "#6366f1"], ["mkt", "Marketing", "#ec4899"], ["adm", "Administratsiya", "#14b8a6"]]) {
+        deps[k] = await insert("INSERT INTO departments (name, branch_id) VALUES (?,?)", n, branch);
+        await insert("INSERT INTO boards (name, department_id, color, created_at) VALUES (?,?,?,?)", n, deps[k], color, ts);
+      }
+      const invite = randomBytes(4).toString("hex");
+      const id = await insert("INSERT INTO users (full_name, role, department_id, position, color, invite_code, created_at) VALUES (?,?,?,?,?,?,?)",
+        adminName, "admin", deps.adm, "Direktor", "#14b8a6", invite, ts);
+      return { admin_id: id, invite_code: invite, departments: deps };
+    });
   }
-  function setFields(table, id, f) {
+
+  /* ---------------- Yordamchilar ---------------- */
+  async function setTags(id, tags) {
+    await run("DELETE FROM task_tags WHERE task_id = ?", id);
+    for (const g of tags) await run("INSERT INTO task_tags (task_id, tag) VALUES (?,?) ON CONFLICT DO NOTHING", id, g);
+  }
+  async function setFields(table, id, f) {
     const keys = Object.keys(f);
     if (!keys.length) return;
-    run(`UPDATE ${table} SET ${keys.map(k => `${k} = ?`).join(", ")} WHERE id = ?`, ...keys.map(k => f[k] ?? null), id);
+    await run(`UPDATE ${table} SET ${keys.map(k => `${k} = ?`).join(", ")} WHERE id = ?`, ...keys.map(k => f[k] ?? null), id);
   }
 
   return {
     // users
-    getUser, publicUser, listUsers, createUser, updateUser, linkTelegram, userByTelegram,
+    getUser, publicUser, listUsers, createUser, updateUser, resetInvite, linkTelegram, userByTelegram,
     // boards
     listBoards, createBoard, listDepartments,
     // tasks
@@ -508,7 +557,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     // notifications
     listNotifications, markNotificationsRead,
     // jobs
-    runOverdue, runReminders, dailyDigest, summary,
+    runOverdue, runReminders, dailyDigest, tick, summary, bootstrap,
     now,
   };
 }

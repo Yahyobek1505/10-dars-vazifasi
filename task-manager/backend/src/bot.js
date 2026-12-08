@@ -1,0 +1,132 @@
+// Telegram bot: buyruqlar, oddiy matndan vazifa yaratish va tugmalar (callback).
+import { STATUS_NAMES, PRIORITY_NAMES, HttpError } from "./service.js";
+import { fmtDue, fmtMin } from "./tz.js";
+
+const HELP = `🤖 IT-Line Vazifalar boti
+
+✍️ Vazifa qo'shish uchun shunchaki yozing:
+ertaga 15:00 dars jadvalini tayyorlash @Aziz !dolzarb #o'quv ~2s
+
+📋 Buyruqlar:
+/bugun — bugungi vazifalarim
+/mening — barcha faol vazifalarim
+/kechikkan — muddati o'tganlar
+/berganlarim — men bergan vazifalar
+/yordam — shu yo'riqnoma`;
+
+export function createBot({ svc, tg, webAppUrl = "" }) {
+  const appButton = webAppUrl ? { inline_keyboard: [[{ text: "📱 Ilovani ochish", web_app: { url: webAppUrl } }]] } : undefined;
+  const say = (chat_id, text, reply_markup) => tg("sendMessage", { chat_id, text, reply_markup });
+
+  function listText(title, tasks) {
+    if (!tasks.length) return `${title}\n\nHozircha vazifa yo'q 🎉`;
+    const lines = tasks.slice(0, 20).map((t, i) =>
+      `${i + 1}. ${t.priority === "high" ? "🔴" : t.priority === "mid" ? "🟡" : t.priority === "low" ? "🟢" : "⚪"} ${t.title}\n    📅 ${t.due_label ?? "muddatsiz"} · ${STATUS_NAMES[t.status]}${t.is_late ? " · ⚠️ kechikkan" : ""}`);
+    return `${title} (${tasks.length})\n\n${lines.join("\n")}${tasks.length > 20 ? `\n\n…va yana ${tasks.length - 20} ta` : ""}`;
+  }
+
+  function createdText(t) {
+    return [`✅ Vazifa qo'shildi: «${t.title}»`,
+      `👤 ${t.assignee_id === t.creator_id ? "O'zingiz" : svc.getUser(t.assignee_id).full_name}`,
+      `📅 ${t.due_label ?? "muddatsiz"}`,
+      `🚩 ${PRIORITY_NAMES[t.priority]}`,
+      t.estimate_min ? `⏱ ${fmtMin(t.estimate_min)}` : null,
+      t.tags.length ? `🏷 ${t.tags.map(g => "#" + g).join(" ")}` : null,
+      t.due_at ? null : "\nMuddat qo'shsangiz, bot vaqtida eslatadi.",
+    ].filter(Boolean).join("\n");
+  }
+
+  async function onMessage(msg) {
+    const chat = msg.chat.id;
+    if (msg.chat.type !== "private") return; // MVP: faqat shaxsiy chat
+    const text = (msg.text ?? "").trim();
+    const [cmd, ...rest] = text.split(/\s+/);
+    const arg = rest.join(" ");
+
+    if (cmd === "/start") {
+      const user = svc.linkTelegram(msg.from, arg || null);
+      if (!user) return say(chat, "Assalomu alaykum! Siz hali tizimga qo'shilmagansiz.\nAdmin bergan taklif havolasini oching yoki unga Telegram username'ingizni yuboring.");
+      return say(chat, `Xush kelibsiz, ${user.full_name.split(" ")[0]}! 👋\nEndi vazifalar shu yerga keladi.\n\n${HELP}`, appButton);
+    }
+
+    const user = svc.userByTelegram(msg.from.id);
+    if (!user) return say(chat, "Avval tizimga ulaning: admin bergan taklif havolasini oching (/start <kod>).");
+
+    switch (cmd) {
+      case "/yordam": case "/help": return say(chat, HELP, appButton);
+      case "/bugun": return say(chat, listText("📅 Bugungi vazifalaringiz", [...svc.listTasks(user, { tab: "late", assignee: user.id }), ...svc.listTasks(user, { tab: "today", assignee: user.id }).filter(t => !t.is_late)]), appButton);
+      case "/mening": return say(chat, listText("📋 Faol vazifalaringiz", svc.listTasks(user, { tab: "mine" })), appButton);
+      case "/kechikkan": return say(chat, listText("⚠️ Kechikkan vazifalar", svc.listTasks(user, { tab: "late" }).filter(t => t.assignee_id === user.id || t.creator_id === user.id)), appButton);
+      case "/berganlarim": return say(chat, listText("📤 Siz bergan vazifalar", svc.listTasks(user, { tab: "given" })), appButton);
+      case "/new": case "/yangi": if (!arg) return say(chat, "Vazifa matnini yozing, masalan:\n/yangi ertaga 10:00 hisobot @Aziz");
+    }
+    if (cmd.startsWith("/") && !["/new", "/yangi"].includes(cmd)) return say(chat, "Bunday buyruq yo'q. /yordam ni bosing.");
+
+    const body = ["/new", "/yangi"].includes(cmd) ? arg : text;
+    if (!body) return;
+    try {
+      const t = svc.createTask(user, { text: body, via: "telegram" });
+      return say(chat, createdText(t), { inline_keyboard: [[{ text: "🗑 Bekor qilish", callback_data: `t:${t.id}:undo` }, ...(webAppUrl ? [{ text: "📂 Ochish", web_app: { url: `${webAppUrl}#task=${t.id}` } }] : [])]] });
+    } catch (e) {
+      if (e instanceof HttpError) return say(chat, `⚠️ ${e.message}`);
+      throw e;
+    }
+  }
+
+  async function onCallback(cb) {
+    const answer = text => tg("answerCallbackQuery", { callback_query_id: cb.id, text, show_alert: text.length > 60 });
+    const m = /^t:(\d+):(accept|done|later|undo)$/.exec(cb.data ?? "");
+    const user = svc.userByTelegram(cb.from.id);
+    if (!m || !user) return answer("Bu tugma eskirgan");
+    const [, id, action] = m;
+    try {
+      let t, note;
+      if (action === "accept") { t = svc.moveTask(user, +id, "doing"); note = "👍 Qabul qilindi — Jarayonda"; }
+      if (action === "done") { t = svc.moveTask(user, +id, "done"); note = "✅ Bajarildi"; }
+      if (action === "later") { t = svc.postponeTask(user, +id); note = `⏰ Ko'chirildi: ${fmtDue(t, svc.now())}`; }
+      if (action === "undo") {
+        t = svc.getTask(user, +id);
+        if (t.creator_id !== user.id || svc.now() - t.created_at > 10 * 60_000) return answer("Faqat yangi yaratilgan vazifani bekor qilish mumkin");
+        svc.deleteTask(user, +id); note = "🗑 Bekor qilindi";
+      }
+      await answer(note);
+      if (cb.message) await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: `${cb.message.text}\n\n${note}` }).catch(() => {});
+      return t;
+    } catch (e) {
+      if (e instanceof HttpError) return answer(e.message);
+      throw e;
+    }
+  }
+
+  async function handleUpdate(u) {
+    if (u.message) return onMessage(u.message);
+    if (u.callback_query) return onCallback(u.callback_query);
+  }
+
+  /** Long polling: webhook o'rniga, server orqasida qo'shimcha sozlamasiz ishlaydi */
+  let stopped = false;
+  async function startPolling() {
+    let offset = 0;
+    await tg("deleteWebhook", {}).catch(() => {});
+    await tg("setMyCommands", { commands: [
+      { command: "bugun", description: "Bugungi vazifalarim" },
+      { command: "mening", description: "Faol vazifalarim" },
+      { command: "kechikkan", description: "Muddati o'tganlar" },
+      { command: "berganlarim", description: "Men bergan vazifalar" },
+      { command: "yordam", description: "Yo'riqnoma" },
+    ] }).catch(() => {});
+    while (!stopped) {
+      try {
+        const updates = await tg("getUpdates", { offset, timeout: 25, allowed_updates: ["message", "callback_query"] });
+        for (const u of updates) {
+          offset = u.update_id + 1;
+          await handleUpdate(u).catch(e => console.error("Bot xatosi:", e));
+        }
+      } catch (e) {
+        console.error("Telegram bilan aloqa xatosi:", e.message);
+        await new Promise(r => setTimeout(r, 5000));
+      }
+    }
+  }
+  return { handleUpdate, startPolling, stop: () => { stopped = true; } };
+}

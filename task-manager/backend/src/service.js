@@ -1,0 +1,543 @@
+// Biznes mantiq: vazifalar, ruxsatlar, avtomatik qoidalar va bildirishnomalar.
+// API (routes.js) ham, Telegram bot (bot.js) ham shu yerdagi funksiyalarni chaqiradi.
+
+import { randomBytes } from "node:crypto";
+import { tx } from "./db.js";
+import { parseQuick } from "./parse.js";
+import { DAY, MIN, HOUR, atDay, startOfDay, localParts, fmtDue } from "./tz.js";
+
+export const STATUSES = ["new", "doing", "review", "done", "cancelled"];
+export const STATUS_NAMES = { new: "Yangi", doing: "Jarayonda", review: "Tekshiruvda", done: "Bajarildi", cancelled: "Bekor qilingan" };
+export const PRIORITIES = ["high", "mid", "low", "none"];
+export const PRIORITY_NAMES = { high: "Dolzarb", mid: "O'rta", low: "Quyi", none: "Belgilanmagan" };
+export const REMINDERS = { none: null, ontime: 0, "15m": 15 * MIN, "1h": HOUR, "1d": DAY };
+export const REPEATS = ["none", "daily", "weekdays", "weekly", "monthly"];
+export const ROLES = ["admin", "manager", "staff"];
+/** Bir xodimda bir vaqtda shu holatda nechta vazifa bo'lishi mumkin */
+export const WIP_LIMITS = { doing: 3 };
+const ACTIVE = "t.status NOT IN ('done','cancelled')";
+const COLORS = ["#6366f1", "#ec4899", "#14b8a6", "#f59e0b", "#0ea5e9", "#8b5cf6", "#ef4444", "#22c55e"];
+
+export class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+const bad = msg => new HttpError(400, msg);
+const forbidden = (msg = "Bu amal uchun ruxsat yo'q") => new HttpError(403, msg);
+const notFound = (msg = "Topilmadi") => new HttpError(404, msg);
+
+/**
+ * @param db        node:sqlite bazasi
+ * @param notifier  { send(user, text, { task, kind }) } — Telegram'ga yuboradi (bo'lmasa — jim)
+ * @param clock     joriy vaqtni qaytaruvchi funksiya (testlar uchun)
+ */
+export function createService(db, notifier = null, clock = () => Date.now()) {
+  const now = () => clock();
+  const q = (sql, ...p) => db.prepare(sql).all(...p);
+  const one = (sql, ...p) => db.prepare(sql).get(...p);
+  const run = (sql, ...p) => db.prepare(sql).run(...p);
+
+  /* ---------------- Foydalanuvchilar ---------------- */
+  const getUser = id => one("SELECT * FROM users WHERE id = ?", id);
+  const activeUser = id => {
+    const u = getUser(id);
+    if (!u || !u.active) throw bad("Mas'ul xodim topilmadi yoki faol emas");
+    return u;
+  };
+  const publicUser = u => u && ({
+    id: u.id, full_name: u.full_name, position: u.position, role: u.role, department_id: u.department_id,
+    telegram_username: u.telegram_username, color: u.color, active: !!u.active, telegram_linked: !!u.telegram_id,
+  });
+  const listUsers = () => q("SELECT * FROM users WHERE active = 1 ORDER BY full_name").map(publicUser);
+
+  function createUser(actor, input) {
+    if (actor.role !== "admin") throw forbidden("Xodim qo'shish faqat admin uchun");
+    const full_name = str(input.full_name, "Ism", 2, 120);
+    const role = input.role ?? "staff";
+    if (!ROLES.includes(role)) throw bad("Rol noto'g'ri");
+    const username = input.telegram_username ? String(input.telegram_username).replace(/^@/, "").trim() : null;
+    const invite = randomBytes(4).toString("hex");
+    const count = one("SELECT COUNT(*) AS n FROM users").n;
+    try {
+      const r = run(`INSERT INTO users (full_name, position, role, department_id, telegram_username, invite_code, color, created_at)
+                     VALUES (?,?,?,?,?,?,?,?)`,
+        full_name, input.position ?? null, role, input.department_id ?? null, username, invite, COLORS[count % COLORS.length], now());
+      return { ...publicUser(getUser(r.lastInsertRowid)), invite_code: invite };
+    } catch (e) {
+      if (/UNIQUE/.test(e.message)) throw new HttpError(409, "Bu Telegram username allaqachon band");
+      throw e;
+    }
+  }
+
+  function updateUser(actor, id, patch) {
+    if (actor.role !== "admin") throw forbidden("Faqat admin");
+    const u = getUser(id); if (!u) throw notFound("Xodim topilmadi");
+    const f = {};
+    if (patch.full_name !== undefined) f.full_name = str(patch.full_name, "Ism", 2, 120);
+    if (patch.position !== undefined) f.position = patch.position;
+    if (patch.role !== undefined) { if (!ROLES.includes(patch.role)) throw bad("Rol noto'g'ri"); f.role = patch.role; }
+    if (patch.department_id !== undefined) f.department_id = patch.department_id;
+    if (patch.active !== undefined) f.active = patch.active ? 1 : 0;
+    if (patch.telegram_username !== undefined) f.telegram_username = patch.telegram_username ? String(patch.telegram_username).replace(/^@/, "") : null;
+    setFields("users", id, f);
+    return publicUser(getUser(id));
+  }
+
+  /** Telegram akkauntini xodimga bog'lash: taklif kodi orqali yoki oldindan kiritilgan username orqali */
+  function linkTelegram(from, inviteCode) {
+    let u = one("SELECT * FROM users WHERE telegram_id = ?", from.id);
+    if (u) return u.active ? u : null;
+    if (inviteCode) u = one("SELECT * FROM users WHERE invite_code = ? AND telegram_id IS NULL", inviteCode);
+    if (!u && from.username) u = one("SELECT * FROM users WHERE telegram_username = ? AND telegram_id IS NULL", from.username);
+    if (!u || !u.active) return null;
+    run("UPDATE users SET telegram_id = ?, telegram_username = COALESCE(?, telegram_username), invite_code = NULL WHERE id = ?", from.id, from.username ?? null, u.id);
+    return getUser(u.id);
+  }
+  const userByTelegram = tgId => one("SELECT * FROM users WHERE telegram_id = ? AND active = 1", tgId);
+
+  /* ---------------- Doskalar ---------------- */
+  const listBoards = () => q("SELECT * FROM boards ORDER BY id");
+  function createBoard(actor, input) {
+    if (actor.role === "staff") throw forbidden("Doska yaratish rahbar yoki admin uchun");
+    const name = str(input.name, "Doska nomi", 2, 80);
+    const dep = actor.role === "admin" ? (input.department_id ?? null) : actor.department_id;
+    const r = run("INSERT INTO boards (name, department_id, color, created_at) VALUES (?,?,?,?)", name, dep, input.color ?? null, now());
+    return one("SELECT * FROM boards WHERE id = ?", r.lastInsertRowid);
+  }
+  const listDepartments = () => q("SELECT * FROM departments ORDER BY id");
+  const defaultBoard = actor =>
+    one("SELECT id FROM boards WHERE department_id = ? ORDER BY id LIMIT 1", actor.department_id ?? -1)?.id
+    ?? one("SELECT id FROM boards ORDER BY id LIMIT 1")?.id;
+
+  /* ---------------- Ruxsatlar ---------------- */
+  // Ko'rish: admin — hammasi; boshqalar — o'z bo'limi doskalaridagi, o'zi mas'ul yoki o'zi bergan vazifalar
+  const visibleSql = actor => actor.role === "admin"
+    ? { sql: "1=1", params: [] }
+    : { sql: "(t.assignee_id = ? OR t.creator_id = ? OR b.department_id = ?)", params: [actor.id, actor.id, actor.department_id ?? -1] };
+  const boardDept = task => one("SELECT department_id FROM boards WHERE id = ?", task.board_id)?.department_id;
+  const isDeptManager = (actor, task) => actor.role === "manager" && actor.department_id != null && boardDept(task) === actor.department_id;
+  const canView = (actor, t) => actor.role === "admin" || t.assignee_id === actor.id || t.creator_id === actor.id || (actor.department_id != null && boardDept(t) === actor.department_id);
+  const canEdit = (actor, t) => actor.role === "admin" || t.assignee_id === actor.id || t.creator_id === actor.id || isDeptManager(actor, t);
+  const canManage = (actor, t) => actor.role === "admin" || t.creator_id === actor.id || isDeptManager(actor, t);
+
+  function loadTask(actor, id, need = "view") {
+    const t = one("SELECT * FROM tasks WHERE id = ? AND deleted_at IS NULL", id);
+    if (!t || !canView(actor, t)) throw notFound("Vazifa topilmadi");
+    if (need === "edit" && !canEdit(actor, t)) throw forbidden("Bu vazifani faqat mas'ul, bergan xodim yoki bo'lim rahbari o'zgartira oladi");
+    if (need === "manage" && !canManage(actor, t)) throw forbidden("Bu amalni faqat vazifani bergan xodim yoki bo'lim rahbari bajara oladi");
+    return t;
+  }
+
+  /* ---------------- Tarix va bildirishnomalar ---------------- */
+  const log = (taskId, userId, action, details = null) =>
+    run("INSERT INTO activity_log (task_id, user_id, action, details, created_at) VALUES (?,?,?,?,?)", taskId, userId, action, details, now());
+
+  function notify(userId, task, kind, text) {
+    const r = run("INSERT INTO notifications (user_id, task_id, kind, text, created_at) VALUES (?,?,?,?,?)", userId, task?.id ?? null, kind, text, now());
+    const user = getUser(userId);
+    if (notifier && user?.telegram_id && user.active) {
+      Promise.resolve(notifier.send(user, text, { task, kind }))
+        .then(ok => ok && run("UPDATE notifications SET sent_tg = 1 WHERE id = ?", r.lastInsertRowid))
+        .catch(e => console.error("Telegram xabari yuborilmadi:", e.message));
+    }
+  }
+  const name = id => getUser(id)?.full_name ?? "—";
+  const taskLine = t => `«${t.title}»\n📅 ${fmtDue(t, now())} · 🚩 ${PRIORITY_NAMES[t.priority]}`;
+
+  const listNotifications = (actor, limit = 50) =>
+    q("SELECT id, task_id, kind, text, read, created_at FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?", actor.id, Math.min(+limit || 50, 200))
+      .map(n => ({ ...n, read: !!n.read }));
+  const markNotificationsRead = (actor, ids) => {
+    if (Array.isArray(ids) && ids.length) {
+      const st = db.prepare("UPDATE notifications SET read = 1 WHERE user_id = ? AND id = ?");
+      ids.forEach(id => st.run(actor.id, id));
+    } else run("UPDATE notifications SET read = 1 WHERE user_id = ?", actor.id);
+    return { unread: one("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0", actor.id).n };
+  };
+
+  /* ---------------- Vazifalar: o'qish ---------------- */
+  const LIST_SQL = `
+    SELECT t.*, b.name AS board_name, b.department_id AS board_department_id,
+      (SELECT COUNT(*) FROM checklist_items c WHERE c.task_id = t.id) AS checklist_total,
+      (SELECT COUNT(*) FROM checklist_items c WHERE c.task_id = t.id AND c.done = 1) AS checklist_done,
+      (SELECT COUNT(*) FROM comments m WHERE m.task_id = t.id) AS comment_count,
+      (SELECT group_concat(tag, ',') FROM task_tags g WHERE g.task_id = t.id) AS tag_list
+    FROM tasks t JOIN boards b ON b.id = t.board_id`;
+
+  function shape(t) {
+    const { tag_list, ...rest } = t;
+    return {
+      ...rest, all_day: !!t.all_day, escalated: !!t.escalated,
+      tags: tag_list ? tag_list.split(",") : [],
+      is_late: !!(t.due_at && t.due_at < now() && !["done", "cancelled"].includes(t.status)),
+      due_label: t.due_at ? fmtDue(t, now()) : null,
+    };
+  }
+
+  function tabWhere(actor, tab) {
+    const today = startOfDay(now());
+    switch (tab ?? "active") {
+      case "active": return [ACTIVE, []];
+      case "mine": return [`${ACTIVE} AND t.assignee_id = ?`, [actor.id]];
+      case "given": return [`${ACTIVE} AND t.creator_id = ? AND t.assignee_id <> ?`, [actor.id, actor.id]];
+      case "today": return [`${ACTIVE} AND t.due_at >= ? AND t.due_at < ?`, [today, today + DAY]];
+      case "late": return [`${ACTIVE} AND t.due_at < ?`, [now()]];
+      case "review": return [`t.status = 'review'`, []];
+      case "done": return [`t.status = 'done'`, []];
+      case "all": return ["1=1", []];
+      default: throw bad("Noma'lum yorliq (tab)");
+    }
+  }
+
+  function listTasks(actor, f = {}) {
+    const vis = visibleSql(actor);
+    const [tw, tp] = tabWhere(actor, f.tab);
+    const where = ["t.deleted_at IS NULL", vis.sql, tw];
+    const params = [...vis.params, ...tp];
+    if (f.board) { where.push("t.board_id = ?"); params.push(+f.board); }
+    if (f.priority) { if (!PRIORITIES.includes(f.priority)) throw bad("Ustuvorlik noto'g'ri"); where.push("t.priority = ?"); params.push(f.priority); }
+    if (f.assignee) { where.push("t.assignee_id = ?"); params.push(+f.assignee); }
+    if (f.status) { if (!STATUSES.includes(f.status)) throw bad("Holat noto'g'ri"); where.push("t.status = ?"); params.push(f.status); }
+    if (f.tag) { where.push("EXISTS (SELECT 1 FROM task_tags g WHERE g.task_id = t.id AND g.tag = ?)"); params.push(String(f.tag).toLowerCase()); }
+    if (f.q) { where.push("(t.title LIKE ? OR t.description LIKE ?)"); params.push(`%${f.q}%`, `%${f.q}%`); }
+    const prio = "CASE t.priority WHEN 'high' THEN 0 WHEN 'mid' THEN 1 WHEN 'low' THEN 2 ELSE 3 END";
+    const order = { priority: `${prio}, t.due_at IS NULL, t.due_at`, created: "t.created_at DESC", due: `t.due_at IS NULL, t.due_at, ${prio}` }[f.sort ?? "due"];
+    if (!order) throw bad("Saralash noto'g'ri");
+    const limit = Math.min(+f.limit || 200, 500);
+    return q(`${LIST_SQL} WHERE ${where.join(" AND ")} ORDER BY ${order}, t.id LIMIT ${limit}`, ...params).map(shape);
+  }
+
+  function counts(actor) {
+    const vis = visibleSql(actor);
+    const res = {};
+    for (const tab of ["active", "mine", "today", "late", "review"]) {
+      const [tw, tp] = tabWhere(actor, tab);
+      res[tab] = one(`SELECT COUNT(*) AS n FROM tasks t JOIN boards b ON b.id = t.board_id WHERE t.deleted_at IS NULL AND ${vis.sql} AND ${tw}`, ...vis.params, ...tp).n;
+    }
+    res.unread = one("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0", actor.id).n;
+    return res;
+  }
+
+  function getTask(actor, id) {
+    loadTask(actor, id);
+    const t = shape(one(`${LIST_SQL} WHERE t.id = ?`, id));
+    t.checklist = q("SELECT id, text, done, position FROM checklist_items WHERE task_id = ? ORDER BY position, id", id).map(c => ({ ...c, done: !!c.done }));
+    t.comments = q("SELECT c.id, c.text, c.created_at, c.user_id, u.full_name AS user_name FROM comments c JOIN users u ON u.id = c.user_id WHERE task_id = ? ORDER BY c.id", id);
+    t.activity = q("SELECT a.action, a.details, a.created_at, u.full_name AS user_name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE task_id = ? ORDER BY a.id DESC LIMIT 50", id);
+    t.permissions = { edit: canEdit(actor, t), manage: canManage(actor, t) };
+    return t;
+  }
+
+  /* ---------------- Vazifalar: yozish ---------------- */
+  function normalizeTiming(input, base = {}) {
+    // Muddat: due_at (Sana rejimi) yoki start_at + end_at (Davomiylik rejimi)
+    const out = {};
+    const has = k => input[k] !== undefined;
+    if (has("start_at") || has("end_at")) {
+      const s = input.start_at ?? null, e = input.end_at ?? null;
+      if ((s == null) !== (e == null)) throw bad("Boshlanish va tugash vaqti birga berilishi kerak");
+      if (s != null) {
+        if (!(num(s) && num(e))) throw bad("Vaqt noto'g'ri");
+        if (e <= s) throw bad("Tugash vaqti boshlanishdan keyin bo'lishi kerak");
+        Object.assign(out, { start_at: s, end_at: e, due_at: e });
+        if (input.estimate_min === undefined && !input.all_day) out.estimate_min = Math.round((e - s) / MIN);
+      } else Object.assign(out, { start_at: null, end_at: null });
+    }
+    if (has("due_at") && out.due_at === undefined) {
+      if (input.due_at !== null && !num(input.due_at)) throw bad("Muddat noto'g'ri");
+      out.due_at = input.due_at;
+      if (!has("start_at")) Object.assign(out, { start_at: null, end_at: null });
+    }
+    if (has("all_day")) out.all_day = input.all_day ? 1 : 0;
+    if (has("estimate_min")) {
+      if (input.estimate_min !== null && !(Number.isInteger(input.estimate_min) && input.estimate_min >= 0 && input.estimate_min <= 10080)) throw bad("Taxminiy vaqt daqiqada, 0–10080");
+      out.estimate_min = input.estimate_min;
+    }
+    if (has("reminder")) { if (!(input.reminder in REMINDERS)) throw bad("Eslatma noto'g'ri"); out.reminder = input.reminder; }
+    if (has("repeat_rule")) { if (!REPEATS.includes(input.repeat_rule)) throw bad("Takrorlanish noto'g'ri"); out.repeat_rule = input.repeat_rule; }
+    if (out.due_at !== undefined && out.due_at !== base.due_at) Object.assign(out, { escalated: 0, reminded_at: null });
+    return out;
+  }
+
+  function createTask(actor, input = {}) {
+    let parsed = null;
+    if (input.text) parsed = parseQuick(input.text, q("SELECT id, full_name, telegram_username FROM users WHERE active = 1"), now());
+    const title = str(input.title ?? parsed?.title, "Sarlavha", 1, 300);
+    const priority = input.priority ?? parsed?.priority ?? "none";
+    if (!PRIORITIES.includes(priority)) throw bad("Ustuvorlik noto'g'ri");
+    const assignee = activeUser(input.assignee_id ?? parsed?.assigneeId ?? actor.id);
+    const boardId = input.board_id ?? defaultBoard(actor);
+    if (!boardId || !one("SELECT id FROM boards WHERE id = ?", boardId)) throw bad("Doska topilmadi");
+    const timing = normalizeTiming({
+      due_at: parsed?.dueAt ?? null, ...(parsed?.estimateMin != null ? { estimate_min: parsed.estimateMin } : {}), ...pick(input, ["due_at", "start_at", "end_at", "all_day", "estimate_min", "reminder", "repeat_rule"]),
+    });
+    const tags = cleanTags(input.tags ?? parsed?.tags ?? []);
+    const ts = now();
+
+    const id = tx(db, () => {
+      const r = run(`INSERT INTO tasks (board_id, title, description, priority, assignee_id, creator_id, due_at, start_at, end_at, all_day,
+                     estimate_min, reminder, repeat_rule, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        boardId, title, String(input.description ?? "").slice(0, 10000), priority, assignee.id, actor.id,
+        timing.due_at ?? null, timing.start_at ?? null, timing.end_at ?? null, timing.all_day ?? 0,
+        timing.estimate_min ?? null, timing.reminder ?? "ontime", timing.repeat_rule ?? "none", ts, ts);
+      const id = Number(r.lastInsertRowid);
+      setTags(id, tags);
+      (input.checklist ?? []).forEach((c, i) => run("INSERT INTO checklist_items (task_id, text, position) VALUES (?,?,?)", id, str(typeof c === "string" ? c : c.text, "Qadam", 1, 300), i));
+      log(id, actor.id, "created", input.via ?? null);
+      return id;
+    });
+    const t = one("SELECT * FROM tasks WHERE id = ?", id);
+    if (assignee.id !== actor.id) notify(assignee.id, t, "task_assigned", `🆕 Sizga yangi vazifa (${actor.full_name}):\n${taskLine(t)}`);
+    return getTask(actor, id);
+  }
+
+  function updateTask(actor, id, patch = {}) {
+    const t = loadTask(actor, id, "edit");
+    const f = {};
+    const changes = [];
+    if (patch.title !== undefined) { f.title = str(patch.title, "Sarlavha", 1, 300); if (f.title !== t.title) changes.push("sarlavha"); }
+    if (patch.description !== undefined) { f.description = String(patch.description ?? "").slice(0, 10000); changes.push("tavsif"); }
+    if (patch.priority !== undefined) {
+      if (!PRIORITIES.includes(patch.priority)) throw bad("Ustuvorlik noto'g'ri");
+      if (patch.priority !== t.priority) { f.priority = patch.priority; changes.push(`ustuvorlik: ${PRIORITY_NAMES[patch.priority]}`); }
+    }
+    if (patch.board_id !== undefined && patch.board_id !== t.board_id) {
+      if (!one("SELECT id FROM boards WHERE id = ?", patch.board_id)) throw bad("Doska topilmadi");
+      f.board_id = patch.board_id; changes.push("doska");
+    }
+    let newAssignee = null;
+    if (patch.assignee_id !== undefined && patch.assignee_id !== t.assignee_id) {
+      if (!canManage(actor, t)) throw forbidden("Mas'ulni faqat vazifani bergan xodim yoki bo'lim rahbari o'zgartira oladi");
+      newAssignee = activeUser(patch.assignee_id);
+      f.assignee_id = newAssignee.id; changes.push(`mas'ul: ${newAssignee.full_name}`);
+    }
+    const timing = normalizeTiming(pick(patch, ["due_at", "start_at", "end_at", "all_day", "estimate_min", "reminder", "repeat_rule"]), t);
+    if (timing.due_at !== undefined && timing.due_at !== t.due_at) changes.push(`muddat: ${timing.due_at ? fmtDue({ ...t, ...timing }, now()) : "olib tashlandi"}`);
+    Object.assign(f, timing);
+
+    tx(db, () => {
+      if (Object.keys(f).length) setFields("tasks", id, { ...f, updated_at: now() });
+      if (patch.tags !== undefined) { setTags(id, cleanTags(patch.tags)); changes.push("teglar"); }
+      if (changes.length) log(id, actor.id, "updated", changes.join("; "));
+    });
+    const fresh = one("SELECT * FROM tasks WHERE id = ?", id);
+    if (newAssignee && newAssignee.id !== actor.id) notify(newAssignee.id, fresh, "task_assigned", `🆕 Sizga vazifa topshirildi (${actor.full_name}):\n${taskLine(fresh)}`);
+    if (patch.status !== undefined) return moveTask(actor, id, patch.status);
+    return getTask(actor, id);
+  }
+
+  function moveTask(actor, id, status, { system = false } = {}) {
+    const t = system ? one("SELECT * FROM tasks WHERE id = ?", id) : loadTask(actor, id, "edit");
+    if (!STATUSES.includes(status)) throw bad("Holat noto'g'ri");
+    if (t.status === status) return system ? null : getTask(actor, id);
+    const limit = WIP_LIMITS[status];
+    if (limit && !system) {
+      const n = one("SELECT COUNT(*) AS n FROM tasks WHERE assignee_id = ? AND status = ? AND deleted_at IS NULL AND id <> ?", t.assignee_id, status, id).n;
+      if (n >= limit) throw new HttpError(409, `${name(t.assignee_id)}da "${STATUS_NAMES[status]}" holatida allaqachon ${n} ta vazifa bor (limit: ${limit}). Avval birini yakunlang.`);
+    }
+    const ts = now();
+    let next = null;
+    tx(db, () => {
+      run("UPDATE tasks SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?", status, status === "done" ? ts : null, ts, id);
+      log(id, system ? null : actor.id, "status", `${STATUS_NAMES[t.status]} → ${STATUS_NAMES[status]}${system ? " (avtomatik)" : ""}`);
+      if (status === "done" && t.repeat_rule !== "none" && t.due_at) next = spawnRepeat(t);
+    });
+    const actorId = system ? null : actor.id;
+    if (status === "done" && t.creator_id !== actorId && t.creator_id !== t.assignee_id)
+      notify(t.creator_id, t, "task_done", `✅ ${name(t.assignee_id)} vazifani bajardi:\n«${t.title}»`);
+    if (status === "review" && t.creator_id !== actorId && t.creator_id !== t.assignee_id)
+      notify(t.creator_id, t, "task_review", `👀 Tekshirishingiz kerak (${name(t.assignee_id)}):\n«${t.title}»`);
+    if (status === "doing" && t.status === "new" && t.creator_id !== actorId && t.creator_id !== t.assignee_id)
+      notify(t.creator_id, t, "task_accepted", `👍 ${name(t.assignee_id)} vazifani qabul qildi:\n«${t.title}»`);
+    if (system) return next;
+    const res = getTask(actor, id);
+    if (next) res.next_task_id = next;
+    return res;
+  }
+
+  /** Takrorlanuvchi vazifa bajarilganda keyingisini yaratish */
+  function spawnRepeat(t) {
+    const shift = nextOccurrence(t.due_at, t.repeat_rule) - t.due_at;
+    const ts = now();
+    const r = run(`INSERT INTO tasks (board_id, title, description, priority, assignee_id, creator_id, due_at, start_at, end_at, all_day,
+                   estimate_min, reminder, repeat_rule, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      t.board_id, t.title, t.description, t.escalated ? "mid" : t.priority, t.assignee_id, t.creator_id, t.due_at + shift,
+      t.start_at && t.start_at + shift, t.end_at && t.end_at + shift, t.all_day, t.estimate_min, t.reminder, t.repeat_rule, ts, ts);
+    const nid = Number(r.lastInsertRowid);
+    run("INSERT INTO task_tags (task_id, tag) SELECT ?, tag FROM task_tags WHERE task_id = ?", nid, t.id);
+    run("INSERT INTO checklist_items (task_id, text, position) SELECT ?, text, position FROM checklist_items WHERE task_id = ?", nid, t.id);
+    log(nid, null, "created", `takrorlanuvchi vazifa (#${t.id} dan)`);
+    return nid;
+  }
+
+  function postponeTask(actor, id) {
+    const t = loadTask(actor, id, "edit");
+    const base = t.due_at ? localParts(t.due_at) : { h: 18, mi: 0 };
+    const due = atDay(1, base.h, base.mi, now());
+    const patch = t.start_at ? { start_at: t.start_at + (due - t.due_at), end_at: due } : { due_at: due };
+    return updateTask(actor, id, patch);
+  }
+
+  function deleteTask(actor, id) {
+    loadTask(actor, id, "manage");
+    run("UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id = ?", now(), now(), id);
+    log(id, actor.id, "deleted");
+    return { ok: true };
+  }
+
+  /* ---------------- Checklist va izohlar ---------------- */
+  function addChecklist(actor, taskId, text) {
+    loadTask(actor, taskId, "edit");
+    const pos = one("SELECT COALESCE(MAX(position), -1) + 1 AS p FROM checklist_items WHERE task_id = ?", taskId).p;
+    run("INSERT INTO checklist_items (task_id, text, position) VALUES (?,?,?)", taskId, str(text, "Qadam", 1, 300), pos);
+    return getTask(actor, taskId);
+  }
+  function updateChecklist(actor, taskId, itemId, patch) {
+    const t = loadTask(actor, taskId, "edit");
+    const item = one("SELECT * FROM checklist_items WHERE id = ? AND task_id = ?", itemId, taskId);
+    if (!item) throw notFound("Qadam topilmadi");
+    if (patch.text !== undefined) run("UPDATE checklist_items SET text = ? WHERE id = ?", str(patch.text, "Qadam", 1, 300), itemId);
+    if (patch.done !== undefined) run("UPDATE checklist_items SET done = ? WHERE id = ?", patch.done ? 1 : 0, itemId);
+    // Qoida: hamma qadam bajarilsa — vazifa "Tekshiruvda"ga o'tadi
+    const c = one("SELECT COUNT(*) AS total, SUM(done) AS done FROM checklist_items WHERE task_id = ?", taskId);
+    if (patch.done && c.total > 0 && c.total === c.done && ["new", "doing"].includes(t.status)) {
+      log(taskId, actor.id, "auto", "Checklist to'liq bajarildi");
+      moveTask(actor, taskId, "review", { system: true });
+    }
+    return getTask(actor, taskId);
+  }
+  function deleteChecklist(actor, taskId, itemId) {
+    loadTask(actor, taskId, "edit");
+    run("DELETE FROM checklist_items WHERE id = ? AND task_id = ?", itemId, taskId);
+    return getTask(actor, taskId);
+  }
+  function addComment(actor, taskId, text) {
+    const t = loadTask(actor, taskId);
+    const body = str(text, "Izoh", 1, 4000);
+    run("INSERT INTO comments (task_id, user_id, text, created_at) VALUES (?,?,?,?)", taskId, actor.id, body, now());
+    log(taskId, actor.id, "comment");
+    for (const uid of new Set([t.assignee_id, t.creator_id])) {
+      if (uid !== actor.id) notify(uid, t, "comment", `💬 ${actor.full_name} izoh qoldirdi («${t.title}»):\n${body.slice(0, 300)}`);
+    }
+    return getTask(actor, taskId);
+  }
+
+  /* ---------------- Rejalashtirilgan ishlar ---------------- */
+  /** Muddati o'tgan vazifalar: ustuvorlik "Dolzarb"ga ko'tariladi, mas'ul va bergan xodimga xabar */
+  function runOverdue() {
+    const rows = q(`SELECT * FROM tasks t WHERE deleted_at IS NULL AND ${ACTIVE} AND due_at IS NOT NULL AND due_at < ? AND escalated = 0`, now());
+    for (const t of rows) {
+      run("UPDATE tasks SET escalated = 1, priority = 'high', updated_at = ? WHERE id = ?", now(), t.id);
+      log(t.id, null, "auto", t.priority === "high" ? "Muddat o'tdi" : "Muddat o'tdi — ustuvorlik \"Dolzarb\"ga ko'tarildi");
+      notify(t.assignee_id, t, "overdue", `⏰ Muddat o'tdi:\n«${t.title}»\nIloji boricha tezroq yakunlang yoki muddatni yangilang.`);
+      if (t.creator_id !== t.assignee_id) notify(t.creator_id, t, "overdue", `⏰ ${name(t.assignee_id)}dagi vazifa muddati o'tdi:\n«${t.title}»`);
+    }
+    return rows.length;
+  }
+
+  /** Muddatdan oldingi eslatmalar */
+  function runReminders() {
+    const rows = q(`SELECT * FROM tasks t WHERE deleted_at IS NULL AND ${ACTIVE} AND due_at IS NOT NULL AND reminder <> 'none' AND reminded_at IS NULL AND due_at > ?`, now() - 5 * MIN);
+    let n = 0;
+    for (const t of rows) {
+      const off = REMINDERS[t.reminder];
+      if (t.due_at - off > now()) continue;
+      run("UPDATE tasks SET reminded_at = ? WHERE id = ?", now(), t.id);
+      notify(t.assignee_id, t, "reminder", `🔔 Eslatma: ${off ? "muddat yaqinlashdi" : "vazifa vaqti keldi"}\n${taskLine(t)}`);
+      n++;
+    }
+    return n;
+  }
+
+  /** Ertalabki hisobot: har bir xodimga bugungi va kechikkan vazifalari */
+  function dailyDigest() {
+    const users = q("SELECT * FROM users WHERE active = 1 AND telegram_id IS NOT NULL");
+    const today = startOfDay(now());
+    let sent = 0;
+    for (const u of users) {
+      const todays = q(`SELECT * FROM tasks t WHERE deleted_at IS NULL AND ${ACTIVE} AND assignee_id = ? AND due_at >= ? AND due_at < ? ORDER BY due_at`, u.id, today, today + DAY);
+      const late = one(`SELECT COUNT(*) AS n FROM tasks t WHERE deleted_at IS NULL AND ${ACTIVE} AND assignee_id = ? AND due_at < ?`, u.id, now()).n;
+      if (!todays.length && !late) continue;
+      const lines = todays.slice(0, 10).map((t, i) => `${i + 1}. ${t.title} — ${fmtDue(t, now()).replace("Bugun, ", "")}`);
+      notify(u.id, null, "digest", `☀️ Xayrli tong, ${u.full_name.split(" ")[0]}!\nBugun: ${todays.length} ta vazifa${late ? `, kechikkan: ${late} ta` : ""}.${lines.length ? "\n\n" + lines.join("\n") : ""}`);
+      sent++;
+    }
+    return sent;
+  }
+
+  /* ---------------- Hisobot ---------------- */
+  function summary(actor, { from, to } = {}) {
+    if (actor.role === "staff") throw forbidden("Hisobotlar rahbar va admin uchun");
+    const f = num(from) ? from : startOfDay(now()) - 30 * DAY, t = num(to) ? to : now();
+    const depFilter = actor.role === "manager" ? "AND b.department_id = ?" : "";
+    const params = actor.role === "manager" ? [actor.department_id ?? -1] : [];
+    // f, t va now() — tekshirilgan sonlar, shuning uchun SQL ichiga to'g'ridan-to'g'ri qo'yiladi
+    const inRange = `t.status = 'done' AND t.completed_at BETWEEN ${f} AND ${t}`;
+    const rows = q(`
+      SELECT u.id AS user_id, u.full_name,
+        SUM(CASE WHEN ${inRange} THEN 1 ELSE 0 END) AS done,
+        SUM(CASE WHEN ${inRange} AND t.due_at IS NOT NULL AND t.completed_at <= t.due_at THEN 1 ELSE 0 END) AS done_on_time,
+        SUM(CASE WHEN ${inRange} AND t.due_at IS NOT NULL THEN 1 ELSE 0 END) AS done_with_due,
+        SUM(CASE WHEN ${ACTIVE} THEN 1 ELSE 0 END) AS open,
+        SUM(CASE WHEN ${ACTIVE} AND t.due_at < ${now()} THEN 1 ELSE 0 END) AS late,
+        SUM(CASE WHEN ${inRange} THEN COALESCE(t.estimate_min, 0) ELSE 0 END) AS done_estimate_min
+      FROM users u JOIN tasks t ON t.assignee_id = u.id AND t.deleted_at IS NULL JOIN boards b ON b.id = t.board_id
+      WHERE 1=1 ${depFilter} GROUP BY u.id ORDER BY u.full_name`, ...params);
+    return rows.map(r => ({ ...r, on_time_pct: r.done_with_due ? Math.round(r.done_on_time / r.done_with_due * 100) : null }));
+  }
+
+  /* ---------------- Yordamchilar ---------------- */
+  function setTags(id, tags) {
+    run("DELETE FROM task_tags WHERE task_id = ?", id);
+    const st = db.prepare("INSERT OR IGNORE INTO task_tags (task_id, tag) VALUES (?,?)");
+    tags.forEach(g => st.run(id, g));
+  }
+  function setFields(table, id, f) {
+    const keys = Object.keys(f);
+    if (!keys.length) return;
+    run(`UPDATE ${table} SET ${keys.map(k => `${k} = ?`).join(", ")} WHERE id = ?`, ...keys.map(k => f[k] ?? null), id);
+  }
+
+  return {
+    // users
+    getUser, publicUser, listUsers, createUser, updateUser, linkTelegram, userByTelegram,
+    // boards
+    listBoards, createBoard, listDepartments,
+    // tasks
+    listTasks, counts, getTask, createTask, updateTask, moveTask, postponeTask, deleteTask,
+    addChecklist, updateChecklist, deleteChecklist, addComment,
+    // notifications
+    listNotifications, markNotificationsRead,
+    // jobs
+    runOverdue, runReminders, dailyDigest, summary,
+    now,
+  };
+}
+
+/* ---------------- Umumiy yordamchilar ---------------- */
+export function nextOccurrence(ts, rule) {
+  const p = localParts(ts);
+  switch (rule) {
+    case "daily": return ts + DAY;
+    case "weekly": return ts + 7 * DAY;
+    case "weekdays": { const add = p.wd === 5 ? 3 : p.wd === 6 ? 2 : 1; return ts + add * DAY; }
+    case "monthly": {
+      const off = ts - Date.UTC(p.y, p.mo, p.d, p.h, p.mi); // vaqt zonasi siljishi
+      const lastDay = new Date(Date.UTC(p.y, p.mo + 2, 0)).getUTCDate();
+      return Date.UTC(p.y, p.mo + 1, Math.min(p.d, lastDay), p.h, p.mi) + off;
+    }
+    default: return ts;
+  }
+}
+function str(v, label, min, max) {
+  if (typeof v !== "string") throw bad(`${label} kiritilmagan`);
+  const s = v.trim();
+  if (s.length < min) throw bad(`${label} kiritilmagan`);
+  if (s.length > max) throw bad(`${label} juda uzun (ko'pi bilan ${max} belgi)`);
+  return s;
+}
+const num = v => typeof v === "number" && Number.isFinite(v);
+const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
+function cleanTags(tags) {
+  if (!Array.isArray(tags)) throw bad("Teglar ro'yxat bo'lishi kerak");
+  return [...new Set(tags.map(t => String(t).trim().replace(/^#/, "").toLowerCase()).filter(Boolean))].slice(0, 20).map(t => t.slice(0, 40));
+}

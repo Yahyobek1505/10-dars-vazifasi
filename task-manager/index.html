@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>IT-Line Vazifalar — prototip</title>
+<style>
+  :root {
+    --bg: #f5f6fa; --panel: #ffffff; --line: #e6e8ef; --text: #1d2033; --muted: #6b7088;
+    --accent: #f57c00; --accent-soft: #fff1e3;
+    --high: #e5484d; --mid: #f5a524; --low: #30a46c; --none: #9aa0b4;
+    --radius: 12px; --shadow: 0 1px 2px rgba(20,24,40,.06), 0 4px 14px rgba(20,24,40,.06);
+  }
+  body.dark {
+    --bg: #12141c; --panel: #1b1e29; --line: #2a2e3d; --text: #e9ebf3; --muted: #9096ad;
+    --accent-soft: #3a2a18; --shadow: 0 1px 2px rgba(0,0,0,.4);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .app { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+
+  /* Sidebar */
+  aside { background: var(--panel); border-right: 1px solid var(--line); padding: 18px 14px; display: flex; flex-direction: column; gap: 18px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+  .brand .logo { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 800; }
+  .side-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 8px 6px; }
+  .side-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; border: 0; background: none; border-radius: 8px; text-align: left; }
+  .side-item:hover { background: var(--bg); }
+  .side-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .side-item .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px; }
+  .count { font-size: 12px; color: var(--muted); }
+  .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+
+  /* Main */
+  main { padding: 18px 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .topbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .topbar h1 { font-size: 20px; margin: 0 auto 0 0; }
+  .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .seg button { border: 0; background: none; padding: 6px 12px; border-radius: 7px; color: var(--muted); }
+  .seg button.active { background: var(--accent); color: #fff; }
+  .search { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; width: 220px; }
+
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tab { border: 1px solid var(--line); background: var(--panel); padding: 7px 14px; border-radius: 999px; display: inline-flex; gap: 8px; align-items: center; }
+  .tab.active { background: var(--text); color: var(--panel); border-color: var(--text); }
+  .tab .n { font-size: 12px; opacity: .7; }
+  .tab.late .n { color: var(--high); opacity: 1; font-weight: 700; }
+
+  .quick { display: flex; gap: 8px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 6px 6px 14px; box-shadow: var(--shadow); }
+  .quick input { flex: 1; border: 0; outline: none; background: none; padding: 8px 0; }
+  .btn { border: 1px solid var(--line); background: var(--panel); padding: 7px 12px; border-radius: 9px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.icon { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: -6px; }
+  .hint code { background: var(--panel); border: 1px solid var(--line); padding: 1px 5px; border-radius: 5px; }
+
+  /* Board */
+  .board { display: grid; grid-template-columns: repeat(4, minmax(240px, 1fr)); gap: 14px; overflow-x: auto; padding-bottom: 8px; }
+  .col { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; min-height: 300px; display: flex; flex-direction: column; gap: 8px; }
+  .col.over { outline: 2px dashed var(--accent); outline-offset: -4px; }
+  .col.wip-full .col-head .wip { color: var(--high); font-weight: 700; }
+  .col-head { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 6px; font-weight: 600; }
+  .col-head .wip { font-size: 12px; color: var(--muted); font-weight: 500; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; box-shadow: var(--shadow); cursor: grab; display: flex; flex-direction: column; gap: 8px; border-left: 4px solid var(--none); }
+  .card.p-high { border-left-color: var(--high); } .card.p-mid { border-left-color: var(--mid); } .card.p-low { border-left-color: var(--low); }
+  .card.dragging { opacity: .4; }
+  .card.done .title { text-decoration: line-through; color: var(--muted); }
+  .card .title { font-weight: 600; line-height: 1.35; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+  .chip { padding: 2px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); font-size: 11.5px; }
+  .chip.late { color: var(--high); border-color: color-mix(in srgb, var(--high) 40%, transparent); background: color-mix(in srgb, var(--high) 10%, transparent); font-weight: 600; }
+  .chip.today { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .avatar { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10.5px; font-weight: 700; color: #fff; flex: none; }
+  .card-foot { display: flex; justify-content: space-between; align-items: center; }
+  .flag { font-size: 13px; }
+
+  /* List */
+  .group { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .group-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-weight: 700; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; cursor: pointer; user-select: none; }
+  .group-head .n { margin-left: auto; background: var(--bg); padding: 1px 9px; border-radius: 999px; font-size: 12px; }
+  .row { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+  .row:hover { background: var(--bg); }
+  .row .chk { width: 18px; height: 18px; border: 2px solid var(--none); border-radius: 5px; background: none; padding: 0; }
+  .row .chk.p-high { border-color: var(--high); } .row .chk.p-mid { border-color: var(--mid); } .row .chk.p-low { border-color: var(--low); }
+  .row .chk.on { background: var(--low); border-color: var(--low); }
+  .row.done .t { text-decoration: line-through; color: var(--muted); }
+
+  /* Matrix */
+  .matrix { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .quad { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; min-height: 200px; display: flex; flex-direction: column; gap: 8px; }
+  .quad h3 { margin: 0 0 4px; font-size: 14px; }
+  .quad small { color: var(--muted); font-weight: 400; }
+
+  /* Drawer */
+  .backdrop { position: fixed; inset: 0; background: rgba(10,12,20,.35); display: none; }
+  .backdrop.show { display: block; }
+  .drawer { position: fixed; top: 0; right: 0; height: 100vh; width: min(520px, 100vw); background: var(--panel); border-left: 1px solid var(--line); box-shadow: -10px 0 30px rgba(0,0,0,.12); transform: translateX(100%); transition: transform .2s ease; display: flex; flex-direction: column; z-index: 10; }
+  .drawer.show { transform: none; }
+  .d-top { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); position: relative; }
+  .d-top .sp { flex: 1; }
+  .d-body { padding: 16px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+  .d-title { font-size: 20px; font-weight: 700; border: 0; outline: none; background: none; width: 100%; }
+  .d-desc { border: 1px solid transparent; border-radius: 8px; padding: 8px; background: var(--bg); min-height: 70px; resize: vertical; width: 100%; outline: none; }
+  .fields { display: grid; grid-template-columns: 130px 1fr; gap: 8px 12px; align-items: center; }
+  .fields label { color: var(--muted); font-size: 13px; }
+  .fields select, .fields input { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 8px; width: 100%; }
+  .section-t { font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: space-between; }
+  .check-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .check-item.on span { text-decoration: line-through; color: var(--muted); }
+  .check-item .x { margin-left: auto; border: 0; background: none; color: var(--muted); }
+  .progress { height: 6px; background: var(--bg); border-radius: 99px; overflow: hidden; }
+  .progress > div { height: 100%; background: var(--low); }
+  .comment { background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+  .comment b { font-size: 12px; } .comment time, .log time { color: var(--muted); font-size: 11px; margin-left: 6px; }
+  .log { font-size: 12px; color: var(--muted); padding: 3px 0; }
+  .inline-add { display: flex; gap: 6px; } .inline-add input { flex: 1; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 8px; }
+
+  /* Popovers */
+  .pop { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.18); padding: 8px; z-index: 30; display: none; }
+  .pop.show { display: block; }
+  .pop .opt { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 8px 12px; border-radius: 8px; text-align: left; }
+  .pop .opt:hover { background: var(--bg); }
+  .pop .opt.sel { color: #3b82f6; }
+  .datepop { width: 320px; padding: 14px; }
+  .datepop .seg { width: 100%; display: flex; } .datepop .seg button { flex: 1; }
+  .quickdates { display: flex; justify-content: space-around; margin: 12px 0; }
+  .quickdates button { border: 0; background: none; font-size: 20px; padding: 6px 10px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .quickdates button small { font-size: 10px; color: var(--muted); }
+  .quickdates button:hover { background: var(--bg); }
+  .dp-row { display: grid; grid-template-columns: 80px 1fr 1fr; gap: 6px; align-items: center; margin: 6px 0; }
+  .dp-row input, .dp-row select { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px; width: 100%; }
+  .dp-foot { display: flex; gap: 8px; margin-top: 12px; } .dp-foot .btn { flex: 1; }
+  .dp-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: 13px; }
+  .dp-cal .h { color: var(--muted); font-size: 11px; padding: 4px 0; }
+  .dp-cal button { border: 0; background: none; padding: 6px 0; border-radius: 50%; }
+  .dp-cal button.muted { color: var(--muted); opacity: .5; }
+  .dp-cal button.today { background: var(--bg); font-weight: 700; }
+  .dp-cal button.sel { background: var(--accent); color: #fff; }
+  .dp-month { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 6px; font-weight: 600; }
+  .dp-month button { border: 0; background: none; padding: 2px 8px; }
+
+  /* Toasts */
+  .toasts { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 50; width: min(460px, 92vw); }
+  .toast { background: #0f3a33; color: #b9f3e4; border-left: 4px solid #2dd4bf; border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 8px; }
+  .toast.info { background: #1e2433; color: #dde3f5; border-left-color: var(--accent); }
+  .toast .tb { display: flex; gap: 10px; align-items: flex-start; }
+  .toast .tb span { flex: 1; }
+  .toast button.close { border: 0; background: none; color: inherit; opacity: .7; }
+  .toast .act { border: 1px solid #2dd4bf; background: none; color: #5eead4; border-radius: 8px; padding: 7px; font-weight: 600; }
+
+  .empty { color: var(--muted); text-align: center; padding: 24px; font-size: 13px; }
+  .rules { font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  .rules div::before { content: "⚡ "; }
+
+  @media (max-width: 860px) {
+    .app { grid-template-columns: 1fr; }
+    aside { display: none; }
+    .board { grid-template-columns: repeat(4, 260px); }
+    .matrix { grid-template-columns: 1fr; }
+    .search { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand"><div class="logo">IT</div> IT-Line Vazifalar</div>
+    <div>
+      <div class="side-title">Doskalar</div>
+      <div id="boardList"></div>
+    </div>
+    <div>
+      <div class="side-title">Avtomatlashtirish</div>
+      <div class="rules">
+        <div>"Bajarildi"ga o'tsa → yaratuvchiga Telegram xabari</div>
+        <div>Muddat o'tsa → "Dolzarb"ga ko'tariladi</div>
+        <div>Checklist to'lsa → "Tekshiruvda"ga o'tadi</div>
+        <div>"Jarayonda": har xodimga 3 tadan ko'p emas</div>
+      </div>
+    </div>
+    <div class="side-foot">
+      <button class="side-item" id="themeBtn">🌙 Qorong'i rejim</button>
+      <button class="side-item" id="resetBtn">↺ Namunaviy ma'lumotlarni tiklash</button>
+    </div>
+  </aside>
+
+  <main>
+    <div class="topbar">
+      <h1 id="boardTitle">Doska</h1>
+      <input class="search" id="search" placeholder="🔍 Vazifani topish" />
+      <select class="btn" id="sortSel" title="Saralash">
+        <option value="due">Saralash: muddat</option>
+        <option value="prio">Saralash: ustuvorlik</option>
+        <option value="created">Saralash: yangilari</option>
+      </select>
+      <div class="seg" id="viewSeg">
+        <button data-view="board" class="active">▦ Doska</button>
+        <button data-view="list">☰ Ro'yxat</button>
+        <button data-view="matrix">⊞ Matritsa</button>
+      </div>
+    </div>
+
+    <div class="tabs" id="tabs"></div>
+
+    <div class="quick">
+      <input id="quickInput" placeholder="Tez qo'shish: ertaga 15:00 dars jadvalini tayyorlash @Aziz !dolzarb #o'quv ~2s" />
+      <button class="btn icon" id="micBtn" title="Ovoz bilan qo'shish">🎤</button>
+      <button class="btn primary" id="quickAdd">+ Qo'shish</button>
+    </div>
+    <div class="hint">
+      <code>bugun</code>/<code>ertaga</code>/<code>15:00</code> muddat ·
+      <code>@ism</code> mas'ul · <code>!dolzarb</code> <code>!orta</code> <code>!quyi</code> ustuvorlik ·
+      <code>#teg</code> · <code>~2s</code> / <code>~30d</code> taxminiy vaqt
+    </div>
+
+    <div id="view"></div>
+  </main>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+<div class="drawer" id="drawer"></div>
+<div class="pop" id="prioPop"></div>
+<div class="pop datepop" id="datePop"></div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+/* ---------- Ma'lumotlar ---------- */
+const ME = "u1";
+const USERS = {
+  u1: { name: "Yahyobek O'rinboyev", short: "YO", color: "#14b8a6" },
+  u2: { name: "Aziz Karimov", short: "AK", color: "#6366f1" },
+  u3: { name: "Dilnoza Rahimova", short: "DR", color: "#ec4899" },
+  u4: { name: "Sardor Tursunov", short: "ST", color: "#f59e0b" },
+  u5: { name: "Malika Yusupova", short: "MY", color: "#0ea5e9" },
+};
+const BOARDS = [
+  { id: "b1", name: "O'quv bo'limi", color: "#6366f1" },
+  { id: "b2", name: "Marketing", color: "#ec4899" },
+  { id: "b3", name: "Administratsiya", color: "#14b8a6" },
+];
+const COLUMNS = [
+  { id: "new", name: "Yangi" },
+  { id: "doing", name: "Jarayonda", wip: 3 },
+  { id: "review", name: "Tekshiruvda" },
+  { id: "done", name: "Bajarildi" },
+];
+const PRIO = {
+  high: { name: "Dolzarb", color: "var(--high)", rank: 0 },
+  mid:  { name: "O'rta",   color: "var(--mid)",  rank: 1 },
+  low:  { name: "Quyi",    color: "var(--low)",  rank: 2 },
+  none: { name: "Belgilanmagan", color: "var(--none)", rank: 3 },
+};
+
+const DAY = 864e5;
+const startOfDay = d => { const x = new Date(d); x.setHours(0,0,0,0); return x; };
+const today0 = () => startOfDay(new Date());
+const at = (days, h, m = 0) => { const d = today0(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.getTime(); };
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+function seed() {
+  const t = (o) => ({ id: uid(), desc: "", tags: [], checklist: [], comments: [], log: [{ at: Date.now(), text: "Vazifa yaratildi" }], creator: "u2", created: Date.now(), start: null, end: null, allDay: false, estimate: 0, reminder: "ontime", repeat: "none", ...o });
+  return [
+    t({ board: "b3", title: "Bugungi davomatni tekshirish", status: "new", prio: "high", assignee: "u1", due: at(0, 10), estimate: 30, tags: ["davomat"], repeat: "daily" }),
+    t({ board: "b1", title: "Dekabr oyi dars jadvalini tayyorlash", status: "doing", prio: "high", assignee: "u2", due: at(1, 15), estimate: 120, tags: ["o'quv"],
+        desc: "Barcha guruhlar uchun yangi jadval. Xona va o'qituvchilar bandligini hisobga olish.",
+        checklist: [{ id: uid(), text: "Guruhlar ro'yxatini olish", done: true }, { id: uid(), text: "Xonalar bandligini tekshirish", done: true }, { id: uid(), text: "Jadvalni o'qituvchilar bilan kelishish", done: false }] }),
+    t({ board: "b1", title: "Frontend guruhi uchun oraliq imtihon", status: "new", prio: "mid", assignee: "u3", due: at(3, 11), estimate: 90, tags: ["imtihon"] }),
+    t({ board: "b2", title: "Instagram uchun yangi guruh e'loni", status: "review", prio: "mid", assignee: "u3", due: at(-1, 18), estimate: 60, tags: ["reklama"], creator: "u1" }),
+    t({ board: "b2", title: "Ota-onalar uchun davomat va baholar boti — g'oyani muhokama qilish", status: "new", prio: "low", assignee: "u1", due: at(5, 14), estimate: 45, tags: ["bot", "ota-onalar"],
+        checklist: [{ id: uid(), text: "Formatni tanlash: bot, mini app yoki veb-sayt", done: false }, { id: uid(), text: "Funksiyalar ro'yxati", done: false }] }),
+    t({ board: "b3", title: "Kompyuter xonasidagi printerni ta'mirlatish", status: "doing", prio: "low", assignee: "u4", due: at(2, 12), estimate: 40 }),
+    t({ board: "b1", title: "Yangi mentorlar uchun o'quv qo'llanma", status: "done", prio: "mid", assignee: "u5", due: at(-2, 17), estimate: 180, tags: ["o'quv"] }),
+    t({ board: "b2", title: "Ochiq eshiklar kuni uchun banner", status: "doing", prio: "high", assignee: "u5", due: at(0, 17), estimate: 90, tags: ["dizayn"] }),
+    t({ board: "b3", title: "Oylik to'lovlar hisobotini tayyorlash", status: "new", prio: "none", assignee: "u4", due: null, estimate: 0, tags: ["to'lov"] }),
+  ];
+}
+
+let state = load() || { tasks: seed(), board: "all", view: "board", tab: "active", dark: false };
+function load() { try { return JSON.parse(localStorage.getItem("itline-tasks-v1")); } catch { return null; } }
+function save() { localStorage.setItem("itline-tasks-v1", JSON.stringify(state)); }
+
+/* ---------- Yordamchi funksiyalar ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const isLate = t => t.due && t.status !== "done" && t.due < Date.now();
+const isToday = t => t.due && startOfDay(t.due).getTime() === today0().getTime();
+const fmtMin = m => !m ? "" : m >= 60 ? `${Math.floor(m / 60)}s${m % 60 ? " " + (m % 60) + "d" : ""}` : `${m}d`;
+const MONTHS = ["yan", "fev", "mar", "apr", "may", "iyun", "iyul", "avg", "sen", "okt", "noy", "dek"];
+const MONTHS_FULL = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
+const hhmm = d => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+function fmtDue(t) {
+  if (!t.due) return "";
+  const d = new Date(t.due), diff = Math.round((startOfDay(d) - today0()) / DAY);
+  const day = diff === 0 ? "Bugun" : diff === 1 ? "Ertaga" : diff === -1 ? "Kecha" : `${d.getDate()}-${MONTHS[d.getMonth()]}`;
+  if (t.start && t.end) return `${day}, ${hhmm(new Date(t.start))}–${hhmm(new Date(t.end))}`;
+  return t.allDay ? day : `${day}, ${hhmm(d)}`;
+}
+const avatar = u => `<span class="avatar" style="background:${USERS[u].color}" title="${esc(USERS[u].name)}">${USERS[u].short}</span>`;
+const flagSvg = p => `<svg width="14" height="14" viewBox="0 0 24 24" fill="${PRIO[p].color}" style="vertical-align:-2px"><path d="M5 21V4h11l-1.5 4L16 12H7v9z"/></svg>`;
+const log = (t, text) => t.log.unshift({ at: Date.now(), text });
+
+/* ---------- Avtomatlashtirish ---------- */
+function runAutoRules() {
+  state.tasks.forEach(t => {
+    if (isLate(t) && t.prio !== "high" && !t.escalated) {
+      t.prio = "high"; t.escalated = true;
+      log(t, "⚡ Muddat o'tdi — ustuvorlik avtomatik \"Dolzarb\"ga ko'tarildi");
+    }
+  });
+}
+function moveTo(t, status, silent) {
+  if (t.status === status) return;
+  const col = COLUMNS.find(c => c.id === status);
+  if (col.wip) {
+    const n = state.tasks.filter(x => x.status === status && x.assignee === t.assignee && x.id !== t.id).length;
+    if (n >= col.wip) { toast(`⚠ ${USERS[t.assignee].name}da "${col.name}" ustunida allaqachon ${n} ta vazifa bor (limit: ${col.wip}).`, "info"); return false; }
+  }
+  const from = COLUMNS.find(c => c.id === t.status).name;
+  t.status = status;
+  log(t, `Holat: ${from} → ${col.name}`);
+  if (status === "done" && !silent) toast(`✓ "${t.title}" bajarildi. ⚡ ${USERS[t.creator].name}ga Telegram orqali xabar yuborildi (simulyatsiya).`);
+  return true;
+}
+
+/* ---------- Filtrlash ---------- */
+function visibleTasks(tab = state.tab) {
+  const q = $("#search").value.trim().toLowerCase();
+  return state.tasks.filter(t => {
+    if (state.board !== "all" && t.board !== state.board) return false;
+    if (q && !(t.title + " " + t.tags.join(" ") + " " + USERS[t.assignee].name).toLowerCase().includes(q)) return false;
+    if (tab === "active") return t.status !== "done";
+    if (tab === "mine") return t.assignee === ME && t.status !== "done";
+    if (tab === "today") return isToday(t) && t.status !== "done";
+    if (tab === "late") return isLate(t);
+    return true;
+  }).sort(sorter());
+}
+function sorter() {
+  const s = $("#sortSel").value;
+  if (s === "prio") return (a, b) => PRIO[a.prio].rank - PRIO[b.prio].rank || (a.due || 9e15) - (b.due || 9e15);
+  if (s === "created") return (a, b) => b.created - a.created;
+  return (a, b) => (a.due || 9e15) - (b.due || 9e15) || PRIO[a.prio].rank - PRIO[b.prio].rank;
+}
+
+/* ---------- Render ---------- */
+function render() {
+  document.body.classList.toggle("dark", state.dark);
+  $("#themeBtn").textContent = state.dark ? "☀ Yorug' rejim" : "🌙 Qorong'i rejim";
+  // sidebar
+  const counts = b => state.tasks.filter(t => (b === "all" || t.board === b) && t.status !== "done").length;
+  $("#boardList").innerHTML = [{ id: "all", name: "Barcha vazifalar", color: "var(--muted)" }, ...BOARDS].map(b =>
+    `<button class="side-item ${state.board === b.id ? "active" : ""}" data-board="${b.id}"><span><span class="dot" style="background:${b.color}"></span>${esc(b.name)}</span><span class="count">${counts(b.id)}</span></button>`).join("");
+  $("#boardTitle").textContent = state.board === "all" ? "Barcha vazifalar" : BOARDS.find(b => b.id === state.board).name;
+  // tabs
+  const tabs = [["active", "Faol"], ["mine", "Mening"], ["today", "Bugun"], ["late", "Kechikkan"], ["all", "Hammasi"]];
+  $("#tabs").innerHTML = tabs.map(([id, name]) => {
+    const n = visibleTasks(id).length;
+    return `<button class="tab ${state.tab === id ? "active" : ""} ${id === "late" && n ? "late" : ""}" data-tab="${id}">${name}<span class="n">${n}</span></button>`;
+  }).join("");
+  document.querySelectorAll("#viewSeg button").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
+  ({ board: renderBoard, list: renderList, matrix: renderMatrix })[state.view]();
+  save();
+}
+
+function cardHtml(t) {
+  const done = t.checklist.filter(c => c.done).length;
+  const board = BOARDS.find(b => b.id === t.board);
+  return `<div class="card p-${t.prio} ${t.status === "done" ? "done" : ""}" draggable="true" data-id="${t.id}">
+    <div class="title">${esc(t.title)}</div>
+    <div class="meta">
+      ${t.due ? `<span class="chip ${isLate(t) ? "late" : isToday(t) ? "today" : ""}">📅 ${fmtDue(t)}</span>` : ""}
+      ${t.estimate ? `<span class="chip">⏱ ${fmtMin(t.estimate)}</span>` : ""}
+      ${t.checklist.length ? `<span class="chip">☑ ${done}/${t.checklist.length}</span>` : ""}
+      ${t.comments.length ? `<span class="chip">💬 ${t.comments.length}</span>` : ""}
+      ${t.repeat !== "none" ? `<span class="chip">🔁</span>` : ""}
+      ${t.tags.map(g => `<span class="chip">#${esc(g)}</span>`).join("")}
+    </div>
+    <div class="card-foot">
+      <span class="meta">${flagSvg(t.prio)} ${PRIO[t.prio].name} ${state.board === "all" ? `· <span style="color:${board.color}">${esc(board.name)}</span>` : ""}</span>
+      ${avatar(t.assignee)}
+    </div>
+  </div>`;
+}
+
+function renderBoard() {
+  const tasks = visibleTasks(state.tab === "active" ? "all" : state.tab);
+  $("#view").innerHTML = `<div class="board">${COLUMNS.map(c => {
+    const items = tasks.filter(t => t.status === c.id);
+    const full = c.wip && items.length >= c.wip;
+    return `<div class="col ${full ? "wip-full" : ""}" data-col="${c.id}">
+      <div class="col-head"><span>${c.name} <span class="count">${items.length}</span></span>${c.wip ? `<span class="wip">limit: ${c.wip} / xodim</span>` : ""}</div>
+      ${items.map(cardHtml).join("") || `<div class="empty">Kartani shu yerga tashlang</div>`}
+    </div>`;
+  }).join("")}</div>`;
+  bindDrag();
+}
+
+function renderList() {
+  const tasks = visibleTasks();
+  const collapsed = state.collapsed || {};
+  $("#view").innerHTML = COLUMNS.map(c => {
+    const items = tasks.filter(t => t.status === c.id);
+    if (!items.length) return "";
+    return `<div class="group" style="margin-bottom:12px">
+      <div class="group-head" data-group="${c.id}">${collapsed[c.id] ? "›" : "⌄"} ${c.name}<span class="n">${items.length}</span></div>
+      ${collapsed[c.id] ? "" : items.map(t => `<div class="row ${t.status === "done" ? "done" : ""}" data-id="${t.id}">
+        <button class="chk p-${t.prio} ${t.status === "done" ? "on" : ""}" data-toggle="${t.id}" title="Bajarildi"></button>
+        <div><div class="t">${esc(t.title)}</div><div class="meta" style="margin-top:4px">${avatar(t.assignee)} ${esc(USERS[t.assignee].name)}
+          ${t.due ? `<span class="chip ${isLate(t) ? "late" : isToday(t) ? "today" : ""}">📅 ${fmtDue(t)}</span>` : ""}
+          ${t.tags.map(g => `<span class="chip">#${esc(g)}</span>`).join("")}</div></div>
+        <span>${flagSvg(t.prio)}</span>
+      </div>`).join("")}
+    </div>`;
+  }).join("") || `<div class="empty">Bu yorliqda vazifa yo'q 🎉</div>`;
+}
+
+function renderMatrix() {
+  const tasks = visibleTasks();
+  const urgent = t => t.due && t.due - Date.now() < 2 * DAY;
+  const important = t => t.prio === "high" || t.prio === "mid";
+  const quads = [
+    ["Muhim va shoshilinch", "Darhol bajaring", t => important(t) && urgent(t), "var(--high)"],
+    ["Muhim, shoshilinch emas", "Rejalashtiring", t => important(t) && !urgent(t), "var(--mid)"],
+    ["Shoshilinch, muhim emas", "Topshiring", t => !important(t) && urgent(t), "#3b82f6"],
+    ["Muhim ham, shoshilinch ham emas", "Keyinroq", t => !important(t) && !urgent(t), "var(--none)"],
+  ];
+  $("#view").innerHTML = `<div class="matrix">${quads.map(([h, s, f, c]) => {
+    const items = tasks.filter(f);
+    return `<div class="quad" style="border-top:4px solid ${c}"><h3>${h} <small>· ${s}</small></h3>${items.map(cardHtml).join("") || `<div class="empty">Bo'sh</div>`}</div>`;
+  }).join("")}</div>`;
+}
+
+/* ---------- Drag & drop ---------- */
+function bindDrag() {
+  document.querySelectorAll(".card").forEach(el => {
+    el.addEventListener("dragstart", e => { e.dataTransfer.setData("text/plain", el.dataset.id); el.classList.add("dragging"); });
+    el.addEventListener("dragend", () => el.classList.remove("dragging"));
+  });
+  document.querySelectorAll(".col").forEach(col => {
+    col.addEventListener("dragover", e => { e.preventDefault(); col.classList.add("over"); });
+    col.addEventListener("dragleave", () => col.classList.remove("over"));
+    col.addEventListener("drop", e => {
+      e.preventDefault(); col.classList.remove("over");
+      const t = state.tasks.find(x => x.id === e.dataTransfer.getData("text/plain"));
+      if (t) { moveTo(t, col.dataset.col); render(); }
+    });
+  });
+}
+
+/* ---------- Tez qo'shish (tabiiy til tahlili) ---------- */
+function parseQuick(text) {
+  const t = { title: text, prio: "none", tags: [], assignee: ME, due: null, estimate: 0 };
+  const take = (re, fn) => { t.title = t.title.replace(re, (...m) => { fn(...m); return " "; }); };
+  take(/!(dolzarb|yuqori|high|orta|o'rta|o‘rta|mid|quyi|past|low)\b/gi, (_, p) => {
+    p = p.toLowerCase(); t.prio = /dolzarb|yuqori|high/.test(p) ? "high" : /quyi|past|low/.test(p) ? "low" : "mid";
+  });
+  take(/@([\wʻ'’‘]+)/g, (_, n) => {
+    const hit = Object.entries(USERS).find(([, u]) => u.name.toLowerCase().startsWith(n.toLowerCase()));
+    if (hit) t.assignee = hit[0];
+  });
+  take(/#([\wʻ'’‘-]+)/g, (_, g) => t.tags.push(g));
+  take(/~(\d+)\s*(s|soat|d|daq|min|m)?\b/gi, (_, n, u) => { t.estimate = /^s/i.test(u || "s") ? +n * 60 : +n; });
+  let day = null, time = null;
+  take(/\b(bugun|ertaga|indinga)\b/gi, (_, d) => { day = { bugun: 0, ertaga: 1, indinga: 2 }[d.toLowerCase()]; });
+  take(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/g, (_, h, m) => { time = [+h, +m]; });
+  if (day !== null || time) {
+    const [h, m] = time || [18, 0];
+    t.due = at(day ?? 0, h, m);
+  }
+  t.title = t.title.replace(/\s+/g, " ").trim();
+  return t;
+}
+function addQuick() {
+  const v = $("#quickInput").value.trim();
+  if (!v) return;
+  const p = parseQuick(v);
+  if (!p.title) return;
+  const task = { id: uid(), board: state.board === "all" ? "b1" : state.board, status: "new", desc: "", checklist: [], comments: [], creator: ME, created: Date.now(),
+    start: null, end: null, allDay: false, reminder: "ontime", repeat: "none", log: [{ at: Date.now(), text: "Vazifa yaratildi (tez qo'shish)" }], ...p };
+  state.tasks.push(task);
+  $("#quickInput").value = "";
+  render();
+  if (!task.due) toast("Vazifa tayyor. Muddat qo'shsangiz, bot vaqtida eslatadi.", "ok", { label: "Muddat qo'shish", fn: () => openTask(task.id, true) });
+  else toast(`✓ Qo'shildi: ${task.title} · ${USERS[task.assignee].name} · ${fmtDue(task)}`);
+}
+
+/* ---------- Vazifa paneli ---------- */
+let openId = null;
+function openTask(id, withDate) {
+  openId = id; renderDrawer();
+  $("#drawer").classList.add("show"); $("#backdrop").classList.add("show");
+  if (withDate) setTimeout(() => openDatePop($("#dueBtn")), 220);
+}
+function closeTask() { openId = null; $("#drawer").classList.remove("show"); $("#backdrop").classList.remove("show"); closePops(); render(); }
+function cur() { return state.tasks.find(t => t.id === openId); }
+
+function renderDrawer() {
+  const t = cur(); if (!t) return;
+  const done = t.checklist.filter(c => c.done).length;
+  const pct = t.checklist.length ? Math.round(done / t.checklist.length * 100) : 0;
+  $("#drawer").innerHTML = `
+    <div class="d-top">
+      <button class="btn" id="dueBtn" style="${isLate(t) ? "color:var(--high)" : "color:#3b82f6"}">📅 ${t.due ? fmtDue(t) : "Muddat"}</button>
+      <span class="sp"></span>
+      <button class="btn icon" id="prioBtn" title="Ustuvorlik">${flagSvg(t.prio)}</button>
+      <button class="btn icon" id="delBtn" title="O'chirish">🗑</button>
+      <button class="btn icon" id="closeBtn" title="Yopish">✕</button>
+    </div>
+    <div class="d-body">
+      <input class="d-title" id="dTitle" value="${esc(t.title)}" />
+      <textarea class="d-desc" id="dDesc" placeholder="Tavsif: kim taklif qilgan, nima kutilmoqda, kim nazorat qiladi...">${esc(t.desc)}</textarea>
+      <div class="fields">
+        <label>Holat</label><select id="fStatus">${COLUMNS.map(c => `<option value="${c.id}" ${c.id === t.status ? "selected" : ""}>${c.name}</option>`).join("")}</select>
+        <label>Ustuvorlik</label><select id="fPrio">${Object.entries(PRIO).map(([k, p]) => `<option value="${k}" ${k === t.prio ? "selected" : ""}>${p.name}</option>`).join("")}</select>
+        <label>Mas'ul</label><select id="fAssignee">${Object.entries(USERS).map(([k, u]) => `<option value="${k}" ${k === t.assignee ? "selected" : ""}>${u.name}</option>`).join("")}</select>
+        <label>Doska</label><select id="fBoard">${BOARDS.map(b => `<option value="${b.id}" ${b.id === t.board ? "selected" : ""}>${b.name}</option>`).join("")}</select>
+        <label>Taxminiy vaqt</label><select id="fEst">${[0, 15, 30, 45, 60, 90, 120, 180, 240, 480].map(m => `<option value="${m}" ${m === t.estimate ? "selected" : ""}>${m ? fmtMin(m) : "—"}</option>`).join("")}</select>
+        <label>Teglar</label><input id="fTags" value="${esc(t.tags.join(", "))}" placeholder="o'quv, imtihon" />
+        <label>Yaratuvchi</label><span>${avatar(t.creator)} ${esc(USERS[t.creator].name)}</span>
+      </div>
+
+      <div>
+        <div class="section-t"><span>Checklist ${t.checklist.length ? `· ${done}/${t.checklist.length}` : ""}</span></div>
+        ${t.checklist.length ? `<div class="progress" style="margin:8px 0"><div style="width:${pct}%"></div></div>` : ""}
+        ${t.checklist.map(c => `<div class="check-item ${c.done ? "on" : ""}"><input type="checkbox" data-ci="${c.id}" ${c.done ? "checked" : ""}/><span>${esc(c.text)}</span><button class="x" data-cdel="${c.id}">✕</button></div>`).join("")}
+        <div class="inline-add" style="margin-top:8px"><input id="ciInput" placeholder="+ Qadam qo'shish" /><button class="btn" id="ciAdd">Qo'shish</button></div>
+      </div>
+
+      <div>
+        <div class="section-t">Izohlar</div>
+        ${t.comments.map(c => `<div class="comment" style="margin-top:6px"><b>${esc(USERS[c.user].name)}</b><time>${new Date(c.at).toLocaleString("uz-UZ")}</time><div>${esc(c.text)}</div></div>`).join("")}
+        <div class="inline-add" style="margin-top:8px"><input id="cmInput" placeholder="Izoh yozing..." /><button class="btn" id="cmAdd">Yuborish</button></div>
+      </div>
+
+      <div>
+        <div class="section-t">Tarix</div>
+        ${t.log.slice(0, 12).map(l => `<div class="log">${esc(l.text)}<time>${new Date(l.at).toLocaleString("uz-UZ")}</time></div>`).join("")}
+      </div>
+    </div>`;
+
+  const upd = (fn, msg) => { fn(t); if (msg) log(t, msg); renderDrawer(); render(); };
+  $("#closeBtn").onclick = closeTask;
+  $("#delBtn").onclick = () => { if (confirm("Vazifani o'chirasizmi?")) { state.tasks = state.tasks.filter(x => x.id !== t.id); closeTask(); } };
+  $("#dTitle").onchange = e => upd(t => t.title = e.target.value.trim() || t.title, "Sarlavha o'zgartirildi");
+  $("#dDesc").onchange = e => upd(t => t.desc = e.target.value, "Tavsif yangilandi");
+  $("#fStatus").onchange = e => { moveTo(t, e.target.value); renderDrawer(); render(); };
+  $("#fPrio").onchange = e => upd(t => t.prio = e.target.value, `Ustuvorlik: ${PRIO[e.target.value].name}`);
+  $("#fAssignee").onchange = e => upd(t => t.assignee = e.target.value, `Mas'ul: ${USERS[e.target.value].name}`);
+  $("#fBoard").onchange = e => upd(t => t.board = e.target.value, `Doska: ${BOARDS.find(b => b.id === e.target.value).name}`);
+  $("#fEst").onchange = e => upd(t => t.estimate = +e.target.value, `Taxminiy vaqt: ${fmtMin(+e.target.value) || "—"}`);
+  $("#fTags").onchange = e => upd(t => t.tags = e.target.value.split(",").map(s => s.trim().replace(/^#/, "")).filter(Boolean));
+  document.querySelectorAll("[data-ci]").forEach(cb => cb.onchange = () => {
+    const c = t.checklist.find(x => x.id === cb.dataset.ci); c.done = cb.checked;
+    if (t.checklist.every(x => x.done) && (t.status === "new" || t.status === "doing")) {
+      moveTo(t, "review", true); log(t, "⚡ Checklist to'ldi — avtomatik \"Tekshiruvda\"ga o'tdi");
+      toast("⚡ Checklist to'liq bajarildi — vazifa \"Tekshiruvda\"ga o'tkazildi.", "info");
+    }
+    renderDrawer(); render();
+  });
+  document.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => upd(t => t.checklist = t.checklist.filter(x => x.id !== b.dataset.cdel)));
+  const addCi = () => { const v = $("#ciInput").value.trim(); if (v) upd(t => t.checklist.push({ id: uid(), text: v, done: false })); $("#ciInput")?.focus(); };
+  $("#ciAdd").onclick = addCi; $("#ciInput").onkeydown = e => e.key === "Enter" && addCi();
+  const addCm = () => { const v = $("#cmInput").value.trim(); if (v) upd(t => t.comments.push({ user: ME, text: v, at: Date.now() }), "Izoh qo'shildi"); };
+  $("#cmAdd").onclick = addCm; $("#cmInput").onkeydown = e => e.key === "Enter" && addCm();
+  $("#prioBtn").onclick = e => { e.stopPropagation(); openPrioPop(e.currentTarget); };
+  $("#dueBtn").onclick = e => { e.stopPropagation(); openDatePop(e.currentTarget); };
+}
+
+/* ---------- Ustuvorlik popover (TickTick uslubida) ---------- */
+function placePop(pop, anchor) {
+  const r = anchor.getBoundingClientRect();
+  pop.classList.add("show");
+  const w = pop.offsetWidth;
+  pop.style.top = (r.bottom + 6 + window.scrollY) + "px";
+  pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px";
+}
+function closePops() { document.querySelectorAll(".pop").forEach(p => p.classList.remove("show")); }
+function openPrioPop(anchor) {
+  const t = cur();
+  $("#prioPop").innerHTML = Object.entries(PRIO).map(([k, p]) =>
+    `<button class="opt ${t.prio === k ? "sel" : ""}" data-p="${k}">${flagSvg(k)} ${p.name} ${t.prio === k ? "✓" : ""}</button>`).join("");
+  placePop($("#prioPop"), anchor);
+  $("#prioPop").querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
+    t.prio = b.dataset.p; log(t, `Ustuvorlik: ${PRIO[t.prio].name}`); closePops(); renderDrawer(); render();
+  });
+}
+
+/* ---------- Sana popover: Date / Duration ---------- */
+let dp = null;
+function openDatePop(anchor) {
+  const t = cur();
+  const base = t.due ? new Date(t.due) : null;
+  dp = { mode: t.start ? "duration" : "date", sel: base ? startOfDay(base) : null,
+         month: base ? new Date(base.getFullYear(), base.getMonth(), 1) : new Date(today0().getFullYear(), today0().getMonth(), 1),
+         time: base && !t.allDay ? hhmm(base) : "",
+         start: t.start ? new Date(t.start) : null, end: t.end ? new Date(t.end) : null,
+         allDay: t.allDay, reminder: t.reminder, repeat: t.repeat };
+  renderDatePop(); placePop($("#datePop"), anchor);
+}
+function renderDatePop() {
+  const p = $("#datePop");
+  const dInput = d => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : "";
+  const sel = (id, opts, v) => `<select id="${id}">${opts.map(([k, n]) => `<option value="${k}" ${k === v ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+  const remOpts = [["none", "Eslatmasiz"], ["ontime", "O'z vaqtida"], ["15m", "15 daqiqa oldin"], ["1h", "1 soat oldin"], ["1d", "1 kun oldin"]];
+  const repOpts = [["none", "Takrorlanmaydi"], ["daily", "Har kuni"], ["weekly", "Har hafta"], ["monthly", "Har oy"], ["weekdays", "Ish kunlari"]];
+  let body;
+  if (dp.mode === "date") {
+    const m = dp.month, first = (new Date(m.getFullYear(), m.getMonth(), 1).getDay() + 6) % 7;
+    const days = [];
+    for (let i = 0; i < 42; i++) days.push(new Date(m.getFullYear(), m.getMonth(), 1 - first + i));
+    body = `
+      <div class="quickdates">
+        <button data-q="0" title="Bugun">☀️<small>Bugun</small></button>
+        <button data-q="1" title="Ertaga">🌅<small>Ertaga</small></button>
+        <button data-q="7" title="Keyingi hafta">📆<small>+7 kun</small></button>
+        <button data-q="eve" title="Bugun kechqurun">🌙<small>Kechqurun</small></button>
+      </div>
+      <div class="dp-month"><button data-mo="-1">‹</button><span>${MONTHS_FULL[m.getMonth()]} ${m.getFullYear()}</span><button data-mo="1">›</button></div>
+      <div class="dp-cal">${["Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"].map(d => `<div class="h">${d}</div>`).join("")}
+        ${days.map(d => `<button data-day="${d.getTime()}" class="${d.getMonth() !== m.getMonth() ? "muted" : ""} ${d.getTime() === today0().getTime() ? "today" : ""} ${dp.sel && d.getTime() === dp.sel.getTime() ? "sel" : ""}">${d.getDate()}</button>`).join("")}
+      </div>
+      <div class="dp-row" style="margin-top:10px"><span>🕒 Vaqt</span><input type="time" id="dpTime" value="${dp.time}" style="grid-column:span 2"/></div>`;
+  } else {
+    body = `
+      <div class="dp-row" style="margin-top:12px"><span>Boshlanish</span><input type="date" id="dpSD" value="${dInput(dp.start)}"/><input type="time" id="dpST" value="${dp.start ? hhmm(dp.start) : ""}"/></div>
+      <div class="dp-row"><span>Tugash</span><input type="date" id="dpED" value="${dInput(dp.end)}"/><input type="time" id="dpET" value="${dp.end ? hhmm(dp.end) : ""}"/></div>
+      <div class="dp-row"><span>Butun kun</span><label style="grid-column:span 2"><input type="checkbox" id="dpAll" ${dp.allDay ? "checked" : ""}/> </label></div>
+      <div class="dp-row"><span>Vaqt zonasi</span><select style="grid-column:span 2" disabled><option>Toshkent, GMT+5</option></select></div>`;
+  }
+  p.innerHTML = `
+    <div class="seg"><button data-mode="date" class="${dp.mode === "date" ? "active" : ""}">Sana</button><button data-mode="duration" class="${dp.mode === "duration" ? "active" : ""}">Davomiylik</button></div>
+    ${body}
+    <div class="dp-row"><span>⏰ Eslatma</span><span style="grid-column:span 2">${sel("dpRem", remOpts, dp.reminder)}</span></div>
+    <div class="dp-row"><span>🔁 Takror</span><span style="grid-column:span 2">${sel("dpRep", repOpts, dp.repeat)}</span></div>
+    <div class="dp-foot"><button class="btn" id="dpClear">Tozalash</button><button class="btn primary" id="dpOk">OK</button></div>`;
+
+  const keep = () => {
+    if ($("#dpTime")) dp.time = $("#dpTime").value;
+    if ($("#dpSD")) {
+      const mk = (d, tm) => d ? new Date(`${d}T${tm || "09:00"}`) : null;
+      dp.start = mk($("#dpSD").value, $("#dpST").value); dp.end = mk($("#dpED").value, $("#dpET").value); dp.allDay = $("#dpAll").checked;
+    }
+    dp.reminder = $("#dpRem").value; dp.repeat = $("#dpRep").value;
+  };
+  p.onclick = e => e.stopPropagation();
+  p.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
+    keep(); dp.mode = b.dataset.mode;
+    if (dp.mode === "duration" && !dp.start) {
+      const d = dp.sel || today0(); dp.start = new Date(d); dp.start.setHours(13, 0); dp.end = new Date(d); dp.end.setHours(14, 0);
+    }
+    renderDatePop();
+  });
+  p.querySelectorAll("[data-mo]").forEach(b => b.onclick = () => { keep(); dp.month = new Date(dp.month.getFullYear(), dp.month.getMonth() + +b.dataset.mo, 1); renderDatePop(); });
+  p.querySelectorAll("[data-day]").forEach(b => b.onclick = () => { keep(); dp.sel = new Date(+b.dataset.day); renderDatePop(); });
+  p.querySelectorAll("[data-q]").forEach(b => b.onclick = () => {
+    keep(); const q = b.dataset.q;
+    dp.sel = new Date(today0().getTime() + (q === "eve" ? 0 : +q) * DAY);
+    if (q === "eve") dp.time = "19:00";
+    dp.month = new Date(dp.sel.getFullYear(), dp.sel.getMonth(), 1); renderDatePop();
+  });
+  $("#dpClear").onclick = () => {
+    const t = cur(); Object.assign(t, { due: null, start: null, end: null, allDay: false, repeat: "none" }); log(t, "Muddat olib tashlandi");
+    closePops(); renderDrawer(); render();
+  };
+  $("#dpOk").onclick = () => {
+    keep(); const t = cur();
+    if (dp.mode === "date") {
+      if (!dp.sel) { closePops(); return; }
+      const d = new Date(dp.sel);
+      if (dp.time) { const [h, m] = dp.time.split(":"); d.setHours(+h, +m); t.allDay = false; } else { d.setHours(23, 59); t.allDay = true; }
+      Object.assign(t, { due: d.getTime(), start: null, end: null });
+    } else if (dp.start && dp.end) {
+      if (dp.end <= dp.start) { toast("Tugash vaqti boshlanishdan keyin bo'lishi kerak.", "info"); return; }
+      Object.assign(t, { start: dp.start.getTime(), end: dp.end.getTime(), due: dp.end.getTime(), allDay: dp.allDay });
+      if (!dp.allDay) t.estimate = Math.round((dp.end - dp.start) / 6e4);
+    }
+    t.reminder = dp.reminder; t.repeat = dp.repeat; t.escalated = false;
+    log(t, `Muddat: ${fmtDue(t)}${t.repeat !== "none" ? " · takrorlanadi" : ""}`);
+    closePops(); renderDrawer(); render();
+    toast(`📅 Muddat qo'yildi: ${fmtDue(t)}. Bot ${({ ontime: "o'z vaqtida", "15m": "15 daqiqa oldin", "1h": "1 soat oldin", "1d": "1 kun oldin" })[t.reminder] || "—"} eslatadi.`);
+  };
+}
+
+/* ---------- Toast ---------- */
+function toast(text, kind = "ok", action) {
+  const el = document.createElement("div");
+  el.className = "toast " + (kind === "info" ? "info" : "");
+  el.innerHTML = `<div class="tb"><span>${esc(text)}</span><button class="close">✕</button></div>${action ? `<button class="act">${esc(action.label)}</button>` : ""}`;
+  el.querySelector(".close").onclick = () => el.remove();
+  if (action) el.querySelector(".act").onclick = () => { el.remove(); action.fn(); };
+  $("#toasts").appendChild(el);
+  while ($("#toasts").children.length > 3) $("#toasts").firstChild.remove();
+  setTimeout(() => el.remove(), action ? 8000 : 4500);
+}
+
+/* ---------- Hodisalar ---------- */
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-board]"); if (b) { state.board = b.dataset.board; render(); return; }
+  const tb = e.target.closest("[data-tab]"); if (tb) { state.tab = tb.dataset.tab; render(); return; }
+  const v = e.target.closest("[data-view]"); if (v) { state.view = v.dataset.view; render(); return; }
+  const g = e.target.closest("[data-group]"); if (g) { state.collapsed = { ...(state.collapsed || {}), [g.dataset.group]: !(state.collapsed || {})[g.dataset.group] }; render(); return; }
+  const tg = e.target.closest("[data-toggle]");
+  if (tg) { const t = state.tasks.find(x => x.id === tg.dataset.toggle); moveTo(t, t.status === "done" ? "new" : "done"); render(); return; }
+  const c = e.target.closest(".card, .row"); if (c && !e.target.closest(".drawer")) { openTask(c.dataset.id); return; }
+  if (!e.target.closest(".pop")) closePops();
+});
+$("#backdrop").onclick = closeTask;
+document.addEventListener("keydown", e => { if (e.key === "Escape") { if (document.querySelector(".pop.show")) closePops(); else if (openId) closeTask(); } });
+$("#quickAdd").onclick = addQuick;
+$("#quickInput").onkeydown = e => e.key === "Enter" && addQuick();
+$("#search").oninput = render;
+$("#sortSel").onchange = render;
+$("#themeBtn").onclick = () => { state.dark = !state.dark; render(); };
+$("#resetBtn").onclick = () => { if (confirm("Namunaviy ma'lumotlar tiklansinmi? Kiritganlaringiz o'chadi.")) { state = { tasks: seed(), board: "all", view: "board", tab: "active", dark: state.dark }; render(); } };
+
+/* Ovoz bilan qo'shish: brauzerning Web Speech API'si (Chrome/Edge) */
+$("#micBtn").onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { toast("Bu brauzer ovozni tanimaydi. Chrome yoki Edge'da sinab ko'ring.", "info"); return; }
+  const r = new SR(); r.lang = "uz-UZ"; r.interimResults = false;
+  $("#micBtn").textContent = "⏺";
+  r.onresult = e => { $("#quickInput").value = e.results[0][0].transcript; toast("Ovoz matnga aylantirildi — tekshirib, Qo'shish tugmasini bosing.", "info"); };
+  r.onend = () => { $("#micBtn").textContent = "🎤"; };
+  r.onerror = () => toast("Ovozni tanib bo'lmadi.", "info");
+  r.start();
+};
+
+runAutoRules();
+render();
+</script>
+</body>
+</html>

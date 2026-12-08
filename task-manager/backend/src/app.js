@@ -57,6 +57,20 @@ export function createApp({
     res.json(issue(user));
   });
 
+  // Kompyuterdan kirish: sahifa kod oladi → foydalanuvchi botda tasdiqlaydi → sahifa token oladi
+  app.post("/api/auth/bot", async (req, res) => {
+    const bot = await getBotUsername();
+    if (!bot) throw new HttpError(503, "Telegram bot ulanmagan");
+    const { code, expires_at } = await svc.createLogin();
+    res.json({ code, expires_at, url: `https://t.me/${bot}?start=login_${code}` });
+  });
+  app.get("/api/auth/bot/:code", async (req, res) => {
+    const r = await svc.claimLogin(req.params.code);
+    if (r.status === "ok") return res.json(issue(r.user));
+    if (r.status === "pending") return res.status(202).json({ pending: true });
+    throw new HttpError(410, "Kirish havolasi eskirdi. Qaytadan urinib ko'ring.");
+  });
+
   if (allowDevLogin) {
     // Faqat lokal sinov uchun: ALLOW_DEV_LOGIN=1
     app.post("/api/auth/dev", async (req, res) => {

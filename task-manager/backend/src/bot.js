@@ -53,6 +53,16 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
     const [cmd, ...rest] = text.split(/\s+/);
     const arg = rest.join(" ");
 
+    if (cmd === "/start" && arg.startsWith("login_")) {
+      const code = arg.slice(6);
+      const user = await svc.userByTelegram(msg.from.id);
+      if (!user) return say(chat, "Avval tizimga ulaning: admin bergan taklif havolasini oching.");
+      if (await svc.loginStatus(code) !== "pending") return say(chat, "⌛ Bu kirish havolasi eskirgan. Kompyuterdagi sahifani yangilab, qaytadan urinib ko'ring.");
+      return say(chat, "💻 Kompyuterda IT-Line Vazifalar sahifasiga kirmoqchimisiz?\n\nAgar havolani o'zingiz ochmagan bo'lsangiz, «Yo'q» ni bosing.", { inline_keyboard: [[
+        { text: "✅ Ha, kiraman", callback_data: `l:${code}:ok` }, { text: "❌ Yo'q", callback_data: `l:${code}:no` },
+      ]] });
+    }
+
     if (cmd === "/start") {
       const user = await svc.linkTelegram(msg.from, arg || null);
       if (!user) return say(chat, "Assalomu alaykum! Siz hali tizimga qo'shilmagansiz.\nAdmin bergan taklif havolasini oching yoki unga Telegram username'ingizni yuboring.");
@@ -97,6 +107,15 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
 
   async function onCallback(cb) {
     const answer = text => tg("answerCallbackQuery", { callback_query_id: cb.id, text, show_alert: text.length > 60 });
+    const lm = /^l:([0-9a-f]{24}):(ok|no)$/.exec(cb.data ?? "");
+    if (lm) {
+      const user = await svc.userByTelegram(cb.from.id);
+      const done = user && await svc.approveLogin(lm[1], user, lm[2] === "ok");
+      const note = !done ? "⌛ Havola eskirgan" : lm[2] === "ok" ? "✅ Kirish tasdiqlandi — kompyuterga qayting" : "❌ Kirish rad etildi";
+      await answer(note);
+      if (cb.message) await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: note }).catch(() => {});
+      return;
+    }
     const m = /^t:(\d+):(accept|done|later|undo)$/.exec(cb.data ?? "");
     const user = m && await svc.userByTelegram(cb.from.id);
     if (!m || !user) return answer("Bu tugma eskirgan");

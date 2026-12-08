@@ -539,6 +539,45 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     return rows.map(r => ({ ...r, on_time_pct: r.done_with_due ? Math.round(r.done_on_time / r.done_with_due * 100) : null }));
   }
 
+  /* ---------------- Kompyuterdan kirish: bot orqali tasdiqlash ---------------- */
+  // meta: key = "login:<kod>", value = "<yaratilgan vaqt>:<tasdiqlagan user id yoki bo'sh>"
+  const LOGIN_TTL = 5 * MIN;
+  const loginRow = async code => {
+    if (!/^[0-9a-f]{24}$/.test(String(code))) return null;
+    const r = await one("SELECT value FROM meta WHERE key = ?", `login:${code}`);
+    if (!r) return null;
+    const [created, uid] = r.value.split(":");
+    return { value: r.value, created: Number(created), userId: uid ? Number(uid) : null, expired: now() - Number(created) > LOGIN_TTL };
+  };
+  async function createLogin() {
+    for (const r of await q("SELECT key, value FROM meta WHERE key LIKE 'login:%'"))
+      if (now() - Number(r.value.split(":")[0]) > LOGIN_TTL) await run("DELETE FROM meta WHERE key = ?", r.key);
+    const code = randomBytes(12).toString("hex");
+    await run("INSERT INTO meta (key, value) VALUES (?, ?)", `login:${code}`, `${now()}:`);
+    return { code, expires_at: now() + LOGIN_TTL };
+  }
+  /** "pending" | "approved" | "expired" */
+  async function loginStatus(code) {
+    const r = await loginRow(code);
+    return !r || r.expired ? "expired" : r.userId ? "approved" : "pending";
+  }
+  async function approveLogin(code, user, ok = true) {
+    const r = await loginRow(code);
+    if (!r || r.expired || r.userId) return false;
+    if (!ok) { await run("DELETE FROM meta WHERE key = ?", `login:${code}`); return true; }
+    const { changes } = await run("UPDATE meta SET value = ? WHERE key = ? AND value = ?", `${r.created}:${user.id}`, `login:${code}`, r.value);
+    return changes === 1;
+  }
+  /** Sahifa so'raydi: tasdiqlangan bo'lsa — foydalanuvchi (kod bir marta ishlaydi) */
+  async function claimLogin(code) {
+    const r = await loginRow(code);
+    if (!r || r.expired) { if (r) await run("DELETE FROM meta WHERE key = ?", `login:${code}`); return { status: "expired" }; }
+    if (!r.userId) return { status: "pending" };
+    const { changes } = await run("DELETE FROM meta WHERE key = ? AND value = ?", `login:${code}`, r.value);
+    const user = changes === 1 ? await getUser(r.userId) : null;
+    return user && user.active ? { status: "ok", user } : { status: "expired" };
+  }
+
   /* ---------------- Boshlang'ich sozlash ---------------- */
   /** Bo'sh bazaga: filial, bo'limlar, doskalar va bitta admin (Direktor). Taklif kodini qaytaradi. */
   async function bootstrap({ adminName = "Direktor" } = {}) {
@@ -581,6 +620,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     listNotifications, markNotificationsRead,
     // jobs
     runOverdue, runReminders, dailyDigest, tick, summary, bootstrap,
+    createLogin, loginStatus, approveLogin, claimLogin,
     now,
   };
 }

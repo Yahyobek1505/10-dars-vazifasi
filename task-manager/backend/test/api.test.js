@@ -281,3 +281,39 @@ test("admin xodim qo'shadi; xodim webhook orqali botga ulanadi va vazifa bilan i
   await hook(msg("salom", 8999)); // ulanmagan foydalanuvchi
   assert.match(lastSend().text, /Avval tizimga ulaning/);
 });
+
+test("kompyuterdan kirish: bot orqali tasdiqlash, kod bir marta ishlaydi va eskiradi", async () => {
+  const hook = update => call("POST", "/api/telegram/webhook", update, null, { "x-telegram-bot-api-secret-token": webhookSecretFor(BOT) });
+  const tgId = 1000 + seed.users.aziz;
+  const start = await call("POST", "/api/auth/bot");
+  assert.equal(start.status, 200);
+  const { code, url } = start.body;
+  assert.equal(url, `https://t.me/itline_test_bot?start=login_${code}`);
+  assert.equal((await call("GET", `/api/auth/bot/${code}`)).status, 202);
+
+  tgCalls.length = 0;
+  await hook({ update_id: 10, message: { chat: { id: tgId, type: "private" }, from: { id: tgId }, text: `/start login_${code}` } });
+  const ask = tgCalls.find(c => c.method === "sendMessage").body;
+  assert.match(ask.text, /Kompyuterda/);
+  assert.equal(ask.reply_markup.inline_keyboard[0][0].callback_data, `l:${code}:ok`);
+  // Begona (ulanmagan) odam tasdiqlay olmaydi
+  await hook({ update_id: 11, callback_query: { id: "x", from: { id: 999999 }, data: `l:${code}:ok` } });
+  assert.equal((await call("GET", `/api/auth/bot/${code}`)).status, 202);
+
+  await hook({ update_id: 12, callback_query: { id: "c", from: { id: tgId }, data: `l:${code}:ok`, message: { chat: { id: tgId }, message_id: 1, text: "?" } } });
+  const ok = await call("GET", `/api/auth/bot/${code}`);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.user.id, seed.users.aziz);
+  assert.equal((await call("GET", "/api/me", null, null, { authorization: `Bearer ${ok.body.token}` })).body.user.id, seed.users.aziz);
+  assert.equal((await call("GET", `/api/auth/bot/${code}`)).status, 410); // ikkinchi marta ishlamaydi
+
+  // Rad etish va eskirish
+  const c2 = (await call("POST", "/api/auth/bot")).body.code;
+  await hook({ update_id: 13, callback_query: { id: "d", from: { id: tgId }, data: `l:${c2}:no` } });
+  assert.equal((await call("GET", `/api/auth/bot/${c2}`)).status, 410);
+  const c3 = (await call("POST", "/api/auth/bot")).body.code;
+  clock += 6 * MIN;
+  await hook({ update_id: 14, callback_query: { id: "e", from: { id: tgId }, data: `l:${c3}:ok` } });
+  assert.equal((await call("GET", `/api/auth/bot/${c3}`)).status, 410);
+  assert.equal((await call("GET", "/api/auth/bot/notogri-kod")).status, 410);
+});

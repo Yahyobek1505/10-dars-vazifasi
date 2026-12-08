@@ -11,12 +11,14 @@ npm install
 cp .env.example .env        # SESSION_SECRET'ni o'zgartiring, BOT_TOKEN'ni qo'ying
 npm run seed                # namunaviy xodimlar, doskalar, vazifalar + taklif kodlari
 npm start                   # http://localhost:3000/api/health
-npm test                    # 32 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
+npm test                    # 33 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
 ```
 
 `STATIC_DIR=..` bersangiz, server sahifalarni ham beradi:
-- `http://localhost:3000/app.html?dev=1` — haqiqiy Mini App (API'ga ulangan; `?dev=<xodim id>` faqat `ALLOW_DEV_LOGIN=1` bo'lganda ishlaydi)
-- `http://localhost:3000/mini-app.html`, `index.html` — prototiplar (ma'lumot brauzerda saqlanadi)
+- `http://localhost:3000/?dev=1` — kompyuter versiyasi: Kanban (drag-and-drop), Ro'yxat, Matritsa, Hisobot, Xodimlar
+- `http://localhost:3000/app.html?dev=1` — Telegram Mini App
+- `?dev=<xodim id>` faqat `ALLOW_DEV_LOGIN=1` bo'lganda ishlaydi; production'da kirish Telegram orqali
+- `prototip.html`, `mini-app.html` — dastlabki prototiplar (namunaviy ma'lumotlar brauzerda saqlanadi)
 
 ## Vercel'ga joylashtirish
 
@@ -74,6 +76,8 @@ Barcha so'rovlar (kirishdan tashqari) `Authorization: Bearer <token>` talab qila
 | Metod | Manzil | Tavsif |
 |---|---|---|
 | POST | `/api/auth/telegram` | `{ initData }` — Mini App'dan kirish → `{ token, user }` |
+| POST | `/api/auth/bot` | Kompyuterdan kirish: `{ code, url }` — `url` botni ochadi, foydalanuvchi «✅ Ha» ni bosadi |
+| GET | `/api/auth/bot/:code` | 202 — kutilmoqda, 200 — `{ token, user }`, 410 — eskirgan (5 daqiqa, bir martalik) |
 | POST | `/api/telegram/webhook` | Telegram yangilanishlari (maxfiy sarlavha bilan himoyalangan) |
 | GET/POST | `/api/cron/tick` | Eslatmalar, kechikishlar, ertalabki hisobot — `CRON_SECRET` bilan |
 | GET | `/api/setup?key=` | Bir martalik sozlash: baza, Direktor, webhook — `CRON_SECRET` bilan |
@@ -112,5 +116,4 @@ src/
 
 ## Keyingi qadamlar
 
-- Desktop prototipni (`../index.html`, Kanban/Matritsa) ham API'ga ulash
 - 2-bosqich: fayl biriktirish, moslashtiriladigan ustunlar, vaqt hisobi (taymer)

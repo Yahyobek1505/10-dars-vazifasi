@@ -4,6 +4,7 @@
 
 import { randomBytes } from "node:crypto";
 import { parseQuick } from "./parse.js";
+import { createStorage, MAX_FILE_BYTES } from "./storage.js";
 import { DAY, MIN, HOUR, atDay, startOfDay, localParts, fmtDue, fmtMin } from "./tz.js";
 
 export const STATUSES = ["new", "doing", "review", "done", "cancelled"];
@@ -31,7 +32,7 @@ const notFound = (msg = "Topilmadi") => new HttpError(404, msg);
  * @param notifier  { send(user, text, { task, kind }) } — Telegram'ga yuboradi (bo'lmasa — jim)
  * @param clock     joriy vaqtni qaytaruvchi funksiya (testlar uchun)
  */
-export function createService(db, notifier = null, clock = () => Date.now()) {
+export function createService(db, notifier = null, clock = () => Date.now(), storage = createStorage()) {
   const now = () => clock();
   const q = (sql, ...p) => db.all(sql, p);
   const one = (sql, ...p) => db.get(sql, p);
@@ -180,6 +181,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
       (SELECT COUNT(*) FROM checklist_items c WHERE c.task_id = t.id) AS checklist_total,
       (SELECT COUNT(*) FROM checklist_items c WHERE c.task_id = t.id AND c.done = 1) AS checklist_done,
       (SELECT COUNT(*) FROM comments m WHERE m.task_id = t.id) AS comment_count,
+      (SELECT COUNT(*) FROM attachments f WHERE f.task_id = t.id) AS file_count,
       (SELECT group_concat(tag, ',') FROM task_tags g WHERE g.task_id = t.id) AS tag_list
     FROM tasks t JOIN boards b ON b.id = t.board_id`;
 
@@ -249,6 +251,9 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
                                FROM time_entries e JOIN users u ON u.id = e.user_id WHERE e.task_id = ? ORDER BY e.started_at DESC LIMIT 30`, id))
       .map(e => ({ ...e, manual: !!e.manual, minutes: Math.floor(((e.ended_at ?? now()) - e.started_at) / MIN) }));
     t.my_timer = t.time_entries.find(e => e.user_id === actor.id && e.ended_at == null)?.started_at ?? null;
+    t.attachments = (await q(`SELECT f.id, f.name, f.mime, f.size, f.user_id, u.full_name AS user_name, f.created_at
+                              FROM attachments f JOIN users u ON u.id = f.user_id WHERE f.task_id = ? ORDER BY f.id`, id))
+      .map(f => ({ ...f, can_delete: f.user_id === actor.id || t.permissions.manage }));
     return t;
   }
 
@@ -466,6 +471,65 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     for (const uid of new Set([t.assignee_id, t.creator_id])) {
       if (uid !== actor.id) await notify(uid, t, "comment", `💬 ${actor.full_name} izoh qoldirdi («${t.title}»):\n${body.slice(0, 300)}`);
     }
+    return getTask(actor, taskId);
+  }
+
+  /* ---------------- Biriktirilgan fayllar ---------------- */
+  const MAX_FILES_PER_TASK = 20;
+  const cleanFileName = v => {
+    const n = String(v ?? "").replace(/[\\/\u0000-\u001f\u007f"<>|:*?]+/g, " ").replace(/\s+/g, " ").trim().slice(-120);
+    return n && !/^\.+$/.test(n) ? n : "fayl";
+  };
+  const cleanMime = v => (/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(String(v ?? "")) ? String(v).toLowerCase() : "application/octet-stream");
+
+  /** Faylni vazifaga biriktirish: vazifani ko'ra oladigan har bir xodim (izoh kabi) */
+  async function addAttachment(actor, taskId, { name, mime, data }) {
+    const t = await loadTask(actor, taskId);
+    const buf = Buffer.isBuffer(data) ? data : Buffer.from(data ?? []);
+    if (!buf.length) throw bad("Fayl bo'sh");
+    if (buf.length > MAX_FILE_BYTES) throw new HttpError(413, `Fayl hajmi ${Math.round(MAX_FILE_BYTES / 1024 / 1024)} MB dan oshmasin`);
+    if (await count("SELECT COUNT(*) AS n FROM attachments WHERE task_id = ?", taskId) >= MAX_FILES_PER_TASK) throw bad(`Bitta vazifaga ko'pi bilan ${MAX_FILES_PER_TASK} ta fayl`);
+    const fileName = cleanFileName(name), type = cleanMime(mime);
+    const ext = (fileName.match(/\.[a-z0-9]{1,8}$/i)?.[0] ?? "").toLowerCase();
+    const saved = await storage.put(`${taskId}/${randomBytes(8).toString("hex")}${ext}`, buf, type);
+    try {
+      await insert("INSERT INTO attachments (task_id, user_id, name, mime, size, storage, blob_url, data, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        taskId, actor.id, fileName, type, buf.length, saved.storage, saved.blob_url, saved.data, now());
+    } catch (e) {
+      await storage.remove(saved);
+      throw e;
+    }
+    await log(taskId, actor.id, "file", `📎 ${fileName}`);
+    for (const uid of new Set([t.assignee_id, t.creator_id])) {
+      if (uid !== actor.id) await notify(uid, t, "file", `📎 ${actor.full_name} fayl biriktirdi («${t.title}»): ${fileName}`);
+    }
+    return getTask(actor, taskId);
+  }
+
+  /** Faylni yuklab olish uchun: { id, name, mime, size, data: Buffer }. withData=false — faqat ruxsatni tekshirish */
+  async function readAttachment(actor, taskId, fileId, { withData = true } = {}) {
+    await loadTask(actor, taskId);
+    const f = await one("SELECT id FROM attachments WHERE id = ? AND task_id = ?", fileId, taskId);
+    if (!f) throw notFound("Fayl topilmadi");
+    return withData ? readAttachmentById(fileId) : { id: fileId };
+  }
+  /** Imzolangan havola orqali (ruxsat havola berilganda tekshirilgan) */
+  async function readAttachmentById(fileId) {
+    const f = await one("SELECT f.* FROM attachments f JOIN tasks t ON t.id = f.task_id AND t.deleted_at IS NULL WHERE f.id = ?", fileId);
+    if (!f) throw notFound("Fayl topilmadi");
+    const data = await storage.read(f);
+    if (!data) throw notFound("Fayl saqlangan joydan topilmadi");
+    return { id: f.id, name: f.name, mime: f.mime, size: f.size, data };
+  }
+
+  async function deleteAttachment(actor, taskId, fileId) {
+    const t = await loadTask(actor, taskId);
+    const f = await one("SELECT id, user_id, name, storage, blob_url FROM attachments WHERE id = ? AND task_id = ?", fileId, taskId);
+    if (!f) throw notFound("Fayl topilmadi");
+    if (f.user_id !== actor.id && !(await canManage(actor, t))) throw forbidden("Faylni faqat yuklagan xodim yoki vazifani bergan xodim o'chira oladi");
+    await run("DELETE FROM attachments WHERE id = ?", fileId);
+    await storage.remove(f);
+    await log(taskId, actor.id, "file", `📎 o'chirildi: ${f.name}`);
     return getTask(actor, taskId);
   }
 
@@ -781,7 +845,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
       const erpId = src.erp_id;
       await run("UPDATE users SET erp_id = NULL, active = 0 WHERE id = ?", src.id);
       await run("UPDATE users SET erp_id = ?, active = 1 WHERE id = ?", erpId, target.id);
-      for (const [table, col] of [["tasks", "assignee_id"], ["tasks", "creator_id"], ["comments", "user_id"], ["activity_log", "user_id"], ["notifications", "user_id"]])
+      for (const [table, col] of [["tasks", "assignee_id"], ["tasks", "creator_id"], ["comments", "user_id"], ["activity_log", "user_id"], ["notifications", "user_id"], ["attachments", "user_id"]])
         await run(`UPDATE ${table} SET ${col} = ? WHERE ${col} = ?`, target.id, src.id);
       // Taymer: bir xodimda bitta yoqiq taymer qoidasi buzilmasin
       await run("UPDATE time_entries SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL", now(), src.id);
@@ -828,6 +892,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     // tasks
     listTasks, counts, getTask, createTask, previewTask, updateTask, moveTask, postponeTask, deleteTask,
     addChecklist, updateChecklist, deleteChecklist, addComment,
+    addAttachment, readAttachment, readAttachmentById, deleteAttachment, storageKind: storage.kind,
     // time tracking
     currentTimer, startTimer, stopTimer, addTime, deleteTime, runStaleTimers,
     // notifications

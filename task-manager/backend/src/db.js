@@ -122,6 +122,19 @@ CREATE TABLE IF NOT EXISTS time_entries (
 CREATE INDEX IF NOT EXISTS idx_time_task ON time_entries(task_id);
 CREATE INDEX IF NOT EXISTS idx_time_user ON time_entries(user_id, ended_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_time_running ON time_entries(user_id) WHERE ended_at IS NULL;
+CREATE TABLE IF NOT EXISTS attachments (
+  id ${ID},
+  task_id ${INT} NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  user_id ${INT} NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size ${INT} NOT NULL,
+  storage TEXT NOT NULL,
+  blob_url TEXT,
+  data ${PG ? "BYTEA" : "BLOB"},
+  created_at ${INT} NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attach_task ON attachments(task_id);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 `;
 }

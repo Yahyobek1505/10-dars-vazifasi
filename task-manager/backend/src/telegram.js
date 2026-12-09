@@ -3,7 +3,7 @@
 /** @returns {(method: string, body?: object) => Promise<any>} yoki token bo'lmasa null */
 export function createTelegramClient(token, fetchImpl = globalThis.fetch) {
   if (!token) return null;
-  return async (method, body = {}) => {
+  const call = async (method, body = {}) => {
     const res = await fetchImpl(`https://api.telegram.org/bot${token}/${method}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -13,6 +13,23 @@ export function createTelegramClient(token, fetchImpl = globalThis.fetch) {
     if (!json.ok) throw new Error(`Telegram ${method}: ${json.description}`);
     return json.result;
   };
+  /** Foydalanuvchi yuborgan faylni yuklab olish (Bot API: 20 MB gacha) */
+  call.download = async fileId => {
+    const f = await call("getFile", { file_id: fileId });
+    const res = await fetchImpl(`https://api.telegram.org/file/bot${token}/${f.file_path}`, { signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`Telegram faylni bermadi: ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  };
+  return call;
+}
+
+/** Bot xabari qaysi vazifaga tegishli: tugmalardagi t:<id>:… yoki #task=<id> */
+export function taskIdOfMessage(m) {
+  for (const row of m?.reply_markup?.inline_keyboard ?? []) for (const b of row) {
+    const id = /^t:(\d+):/.exec(b.callback_data ?? "")?.[1] ?? /#task=(\d+)/.exec(b.web_app?.url ?? b.url ?? "")?.[1];
+    if (id) return Number(id);
+  }
+  return null;
 }
 
 /** Vazifa xabari ostidagi tugmalar */

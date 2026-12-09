@@ -5,6 +5,7 @@
   "type": "module",
   "engines": { "node": "22.x" },
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
     "express": "^5.1.0",
     "pg": "^8.23.1"
   }

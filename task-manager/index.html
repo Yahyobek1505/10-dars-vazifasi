@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>IT-Line Vazifalar</title>
+<style>
+  :root {
+    --bg: #f5f6fa; --panel: #ffffff; --line: #e6e8ef; --text: #1d2033; --muted: #6b7088;
+    --accent: #f57c00; --accent-soft: #fff1e3;
+    --high: #e5484d; --mid: #f5a524; --low: #30a46c; --none: #9aa0b4;
+    --radius: 12px; --shadow: 0 1px 2px rgba(20,24,40,.06), 0 4px 14px rgba(20,24,40,.06);
+  }
+  body.dark {
+    --bg: #12141c; --panel: #1b1e29; --line: #2a2e3d; --text: #e9ebf3; --muted: #9096ad;
+    --accent-soft: #3a2a18; --shadow: 0 1px 2px rgba(0,0,0,.4);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .app { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+
+  /* Sidebar */
+  aside { background: var(--panel); border-right: 1px solid var(--line); padding: 18px 14px; display: flex; flex-direction: column; gap: 18px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+  .brand .logo { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 800; }
+  .side-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 8px 6px; }
+  .side-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; border: 0; background: none; border-radius: 8px; text-align: left; }
+  .side-item:hover { background: var(--bg); }
+  .side-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .side-item .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px; }
+  .count { font-size: 12px; color: var(--muted); }
+  .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+
+  /* Main */
+  main { padding: 18px 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .topbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .topbar h1 { font-size: 20px; margin: 0 auto 0 0; }
+  .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .seg button { border: 0; background: none; padding: 6px 12px; border-radius: 7px; color: var(--muted); }
+  .seg button.active { background: var(--accent); color: #fff; }
+  .search { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; width: 220px; }
+
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tab { border: 1px solid var(--line); background: var(--panel); padding: 7px 14px; border-radius: 999px; display: inline-flex; gap: 8px; align-items: center; }
+  .tab.active { background: var(--text); color: var(--panel); border-color: var(--text); }
+  .tab .n { font-size: 12px; opacity: .7; }
+  .tab.late .n { color: var(--high); opacity: 1; font-weight: 700; }
+
+  .quick { display: flex; gap: 8px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 6px 6px 14px; box-shadow: var(--shadow); }
+  .quick input { flex: 1; border: 0; outline: none; background: none; padding: 8px 0; }
+  .btn { border: 1px solid var(--line); background: var(--panel); padding: 7px 12px; border-radius: 9px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.icon { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: -6px; }
+  .hint code { background: var(--panel); border: 1px solid var(--line); padding: 1px 5px; border-radius: 5px; }
+
+  /* Board */
+  .board { display: grid; grid-template-columns: repeat(4, minmax(240px, 1fr)); gap: 14px; overflow-x: auto; padding-bottom: 8px; }
+  .col { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; min-height: 300px; display: flex; flex-direction: column; gap: 8px; }
+  .col.over { outline: 2px dashed var(--accent); outline-offset: -4px; }
+  .col.wip-full .col-head .wip { color: var(--high); font-weight: 700; }
+  .col-head { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 6px; font-weight: 600; }
+  .col-head .wip { font-size: 12px; color: var(--muted); font-weight: 500; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; box-shadow: var(--shadow); cursor: grab; display: flex; flex-direction: column; gap: 8px; border-left: 4px solid var(--none); }
+  .card.p-high { border-left-color: var(--high); } .card.p-mid { border-left-color: var(--mid); } .card.p-low { border-left-color: var(--low); }
+  .card.dragging { opacity: .4; }
+  .card.done .title { text-decoration: line-through; color: var(--muted); }
+  .card .title { font-weight: 600; line-height: 1.35; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+  .chip { padding: 2px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); font-size: 11.5px; }
+  .chip.late { color: var(--high); border-color: color-mix(in srgb, var(--high) 40%, transparent); background: color-mix(in srgb, var(--high) 10%, transparent); font-weight: 600; }
+  .chip.today { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .avatar { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10.5px; font-weight: 700; color: #fff; flex: none; }
+  .card-foot { display: flex; justify-content: space-between; align-items: center; }
+  .flag { font-size: 13px; }
+
+  /* List */
+  .group { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .group-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-weight: 700; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; cursor: pointer; user-select: none; }
+  .group-head .n { margin-left: auto; background: var(--bg); padding: 1px 9px; border-radius: 999px; font-size: 12px; }
+  .row { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+  .row:hover { background: var(--bg); }
+  .row .chk { width: 18px; height: 18px; border: 2px solid var(--none); border-radius: 5px; background: none; padding: 0; }
+  .row .chk.p-high { border-color: var(--high); } .row .chk.p-mid { border-color: var(--mid); } .row .chk.p-low { border-color: var(--low); }
+  .row .chk.on { background: var(--low); border-color: var(--low); }
+  .row.done .t { text-decoration: line-through; color: var(--muted); }
+
+  /* Matrix */
+  .matrix { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .quad { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; min-height: 200px; display: flex; flex-direction: column; gap: 8px; }
+  .quad h3 { margin: 0 0 4px; font-size: 14px; }
+  .quad small { color: var(--muted); font-weight: 400; }
+
+  /* Drawer */
+  .backdrop { position: fixed; inset: 0; background: rgba(10,12,20,.35); display: none; }
+  .backdrop.show { display: block; }
+  .drawer { position: fixed; top: 0; right: 0; height: 100vh; width: min(520px, 100vw); background: var(--panel); border-left: 1px solid var(--line); box-shadow: -10px 0 30px rgba(0,0,0,.12); transform: translateX(100%); transition: transform .2s ease; display: flex; flex-direction: column; z-index: 10; }
+  .drawer.show { transform: none; }
+  .d-top { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); position: relative; }
+  .d-top .sp { flex: 1; }
+  .d-body { padding: 16px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+  .d-title { font-size: 20px; font-weight: 700; border: 0; outline: none; background: none; width: 100%; }
+  .d-desc { border: 1px solid transparent; border-radius: 8px; padding: 8px; background: var(--bg); min-height: 70px; resize: vertical; width: 100%; outline: none; }
+  .fields { display: grid; grid-template-columns: 130px 1fr; gap: 8px 12px; align-items: center; }
+  .fields label { color: var(--muted); font-size: 13px; }
+  .fields select, .fields input { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 8px; width: 100%; }
+  .section-t { font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: space-between; }
+  .check-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .check-item.on span { text-decoration: line-through; color: var(--muted); }
+  .check-item .x { margin-left: auto; border: 0; background: none; color: var(--muted); }
+  .progress { height: 6px; background: var(--bg); border-radius: 99px; overflow: hidden; }
+  .progress > div { height: 100%; background: var(--low); }
+  .comment { background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+  .comment b { font-size: 12px; } .comment time, .log time { color: var(--muted); font-size: 11px; margin-left: 6px; }
+  .log { font-size: 12px; color: var(--muted); padding: 3px 0; }
+  .inline-add { display: flex; gap: 6px; } .inline-add input { flex: 1; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 8px; }
+
+  /* Popovers */
+  .pop { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.18); padding: 8px; z-index: 30; display: none; }
+  .pop.show { display: block; }
+  .pop .opt { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 8px 12px; border-radius: 8px; text-align: left; }
+  .pop .opt:hover { background: var(--bg); }
+  .pop .opt.sel { color: #3b82f6; }
+  .datepop { width: 320px; padding: 14px; }
+  .datepop .seg { width: 100%; display: flex; } .datepop .seg button { flex: 1; }
+  .quickdates { display: flex; justify-content: space-around; margin: 12px 0; }
+  .quickdates button { border: 0; background: none; font-size: 20px; padding: 6px 10px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .quickdates button small { font-size: 10px; color: var(--muted); }
+  .quickdates button:hover { background: var(--bg); }
+  .dp-row { display: grid; grid-template-columns: 80px 1fr 1fr; gap: 6px; align-items: center; margin: 6px 0; }
+  .dp-row input, .dp-row select { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px; width: 100%; }
+  .dp-foot { display: flex; gap: 8px; margin-top: 12px; } .dp-foot .btn { flex: 1; }
+  .dp-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: 13px; }
+  .dp-cal .h { color: var(--muted); font-size: 11px; padding: 4px 0; }
+  .dp-cal button { border: 0; background: none; padding: 6px 0; border-radius: 50%; }
+  .dp-cal button.muted { color: var(--muted); opacity: .5; }
+  .dp-cal button.today { background: var(--bg); font-weight: 700; }
+  .dp-cal button.sel { background: var(--accent); color: #fff; }
+  .dp-month { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 6px; font-weight: 600; }
+  .dp-month button { border: 0; background: none; padding: 2px 8px; }
+
+  /* Toasts */
+  .toasts { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 50; width: min(460px, 92vw); }
+  .toast { background: #0f3a33; color: #b9f3e4; border-left: 4px solid #2dd4bf; border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 8px; }
+  .toast.info { background: #1e2433; color: #dde3f5; border-left-color: var(--accent); }
+  .toast .tb { display: flex; gap: 10px; align-items: flex-start; }
+  .toast .tb span { flex: 1; }
+  .toast button.close { border: 0; background: none; color: inherit; opacity: .7; }
+  .toast .act { border: 1px solid #2dd4bf; background: none; color: #5eead4; border-radius: 8px; padding: 7px; font-weight: 600; }
+
+  .empty { color: var(--muted); text-align: center; padding: 24px; font-size: 13px; }
+  .rules { font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  .rules div::before { content: "⚡ "; }
+
+  @media (max-width: 860px) {
+    .app { grid-template-columns: 1fr; }
+    aside { display: none; }
+    .board { grid-template-columns: repeat(4, 260px); }
+    .matrix { grid-template-columns: 1fr; }
+    .search { width: 100%; }
+  }
+  /* Haqiqiy ilova uchun qo'shimchalar */
+  .login { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+  .login-card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 32px; width: min(420px, 100%); text-align: center; display: flex; flex-direction: column; gap: 14px; }
+  .login-card .logo { width: 56px; height: 56px; border-radius: 16px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 22px; margin: 0 auto; }
+  .login-card h2 { margin: 0; }
+  .login-card p { margin: 0; color: var(--muted); line-height: 1.5; }
+  .btn.tg { background: #229ed9; border-color: #229ed9; color: #fff; font-weight: 600; padding: 11px 16px; font-size: 15px; text-decoration: none; display: inline-block; }
+  .wait { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: 13px; }
+  .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: rot .8s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+  .loading { position: fixed; top: 0; left: 0; height: 3px; background: var(--accent); z-index: 60; width: 0; opacity: 0; transition: width .3s, opacity .3s; }
+  .loading.on { width: 70%; opacity: 1; }
+  .parsed { display: flex; gap: 6px; flex-wrap: wrap; min-height: 20px; margin-top: -6px; }
+  .parsed .chip { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .me-card { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
+  .me-card small { display: block; color: var(--muted); font-size: 11.5px; }
+  .bell { position: relative; }
+  /* Taymer */
+  .tpill { display: none; align-items: center; gap: 8px; border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 4px 4px 4px 12px; max-width: 320px; cursor: pointer; }
+  .tpill.show { display: flex; }
+  .tpill b { font-variant-numeric: tabular-nums; }
+  .tpill span { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  .tpill button { border: 0; background: var(--panel); color: var(--high); width: 28px; height: 28px; border-radius: 50%; flex: none; }
+  .chip.run { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-soft); font-weight: 600; }
+  .chip.over { color: var(--high); border-color: color-mix(in srgb, var(--high) 40%, transparent); }
+  .rdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 4px; animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .timer-row { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+  .timer-row .big { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .timer-row small { display: block; color: var(--muted); font-size: 12px; }
+  .btn.stop { background: color-mix(in srgb, var(--high) 12%, transparent); border-color: color-mix(in srgb, var(--high) 40%, transparent); color: var(--high); font-weight: 600; }
+  .progress.over > div { background: var(--high); }
+  .te { display: flex; gap: 8px; font-size: 12px; color: var(--muted); padding: 3px 0; } .te span { flex: 1; } .te .x { border: 0; background: none; color: var(--muted); cursor: pointer; }
+  .bell .badge { position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; border-radius: 9px; background: var(--high); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
+  .notes { width: 380px; max-height: 70vh; overflow-y: auto; }
+  .note-item { padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45; cursor: pointer; }
+  .note-item:hover { background: var(--bg); }
+  .note-item.unread { border-left: 3px solid var(--accent); }
+  .note-item time { display: block; color: var(--muted); font-size: 11px; margin-top: 4px; }
+  .ro { pointer-events: none; opacity: .7; }
+  .banner { background: var(--accent-soft); color: var(--text); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+  table.rep { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  table.rep th, table.rep td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; font-size: 13.5px; }
+  table.rep th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; background: color-mix(in srgb, var(--panel) 60%, var(--bg)); }
+  table.rep td.num, table.rep th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; background: var(--bg); border-radius: 99px; overflow: hidden; min-width: 60px; } .bar div { height: 100%; }
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+  .kpi b { display: block; font-size: 26px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi span { color: var(--muted); font-size: 12.5px; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(10,12,20,.45); display: none; place-items: center; z-index: 40; }
+  .modal-bg.show { display: grid; }
+  .modal { background: var(--panel); border-radius: 16px; padding: 22px; width: min(460px, 92vw); display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+  .modal h3 { margin: 0; }
+  .modal input, .modal select { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 10px; width: 100%; }
+  .linkbox { word-break: break-all; background: var(--bg); border: 1px dashed var(--accent); border-radius: 10px; padding: 10px; font-size: 13px; }
+  .tag-ok { color: var(--low); } .tag-wait { color: var(--muted); }
+  @media (max-width: 860px) { .kpis { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="loading" id="loading"></div>
+
+<div class="login" id="login" style="display:none">
+  <div class="login-card" id="loginCard"></div>
+</div>
+
+<div class="app" id="app" style="display:none">
+  <aside>
+    <div class="brand"><div class="logo">IT</div> IT-Line Vazifalar</div>
+    <div>
+      <div class="side-title">Doskalar</div>
+      <div id="boardList"></div>
+    </div>
+    <div id="mgrNav"></div>
+    <div>
+      <div class="side-title">Avtomatlashtirish</div>
+      <div class="rules">
+        <div>"Bajarildi"ga o'tsa → bergan xodimga Telegram xabari</div>
+        <div>Muddat o'tsa → "Dolzarb"ga ko'tariladi</div>
+        <div>Checklist to'lsa → "Tekshiruvda"ga o'tadi</div>
+        <div>"Jarayonda": har xodimga 3 tadan ko'p emas</div>
+      </div>
+    </div>
+    <div class="side-foot">
+      <div class="me-card" id="meCard"></div>
+      <a class="side-item" id="erpLink" style="display:none;text-decoration:none;color:inherit" href="#">🏫 ITLINE platformasi</a>
+      <button class="side-item" id="themeBtn">🌙 Qorong'i rejim</button>
+      <button class="side-item" id="logoutBtn">⎋ Chiqish</button>
+    </div>
+  </aside>
+
+  <main>
+    <div class="topbar">
+      <h1 id="boardTitle">Vazifalar</h1>
+      <input class="search" id="search" placeholder="🔍 Vazifani topish" />
+      <select class="btn" id="sortSel" title="Saralash">
+        <option value="due">Saralash: muddat</option>
+        <option value="priority">Saralash: ustuvorlik</option>
+        <option value="created">Saralash: yangilari</option>
+      </select>
+      <div class="seg" id="viewSeg">
+        <button data-view="board" class="active">▦ Doska</button>
+        <button data-view="list">☰ Ro'yxat</button>
+        <button data-view="matrix">⊞ Matritsa</button>
+      </div>
+      <div class="tpill" id="tpill" title="Vazifani ochish"><b id="tpillTime">0:00</b><span id="tpillTitle"></span><button id="tpillStop" title="To'xtatish">⏹</button></div>
+      <button class="btn icon bell" id="bellBtn" title="Bildirishnomalar">🔔<span class="badge" id="bellBadge" style="display:none"></span></button>
+    </div>
+
+    <div id="taskArea">
+      <div class="tabs" id="tabs"></div>
+      <div class="quick" style="margin-top:14px">
+        <input id="quickInput" placeholder="Tez qo'shish: ertaga 15:00 dars jadvalini tayyorlash @Aziz !dolzarb #o'quv ~2s" autocomplete="off" />
+        <button class="btn icon" id="micBtn" title="Ovoz bilan qo'shish">🎤</button>
+        <button class="btn primary" id="quickAdd">+ Qo'shish</button>
+      </div>
+      <div class="parsed" id="parsed" style="margin-top:8px"></div>
+      <div class="hint" style="margin-top:6px">
+        <code>bugun</code>/<code>ertaga</code>/<code>15:00</code> muddat ·
+        <code>@ism</code> mas'ul · <code>!dolzarb</code> <code>!orta</code> <code>!quyi</code> ustuvorlik ·
+        <code>#teg</code> · <code>~2s</code> / <code>~30d</code> taxminiy vaqt
+      </div>
+      <div id="view" style="margin-top:14px"></div>
+    </div>
+    <div id="pageArea" style="display:none"></div>
+  </main>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+<div class="drawer" id="drawer"></div>
+<div class="pop" id="prioPop"></div>
+<div class="pop datepop" id="datePop"></div>
+<div class="pop notes" id="notesPop"></div>
+<div class="modal-bg" id="modalBg"><div class="modal" id="modal"></div></div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+/* =====================================================================
+   IT-Line Vazifalar — kompyuter versiyasi (haqiqiy ma'lumotlar, /api bilan)
+   Kirish: Telegram bot orqali tasdiqlash (/api/auth/bot).
+   Lokal sinov (faqat ALLOW_DEV_LOGIN=1): /?dev=<user_id>
+   ===================================================================== */
+
+/* ---------- Vaqt: maktab vaqti (Toshkent, UTC+5) ---------- */
+const OFF = 5 * 36e5, DAY = 864e5, HOUR = 36e5, MINUTE = 6e4;
+const sod = ts => Math.floor((ts + OFF) / DAY) * DAY - OFF;
+const today0 = () => sod(Date.now());
+const at = (days, h, m = 0) => today0() + days * DAY + h * HOUR + m * MINUTE;
+const parts = ts => { const d = new Date(ts + OFF); return { y: d.getUTCFullYear(), mo: d.getUTCMonth(), d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), wd: d.getUTCDay() }; };
+const pad = n => String(n).padStart(2, "0");
+const hhmm = ts => { const p = parts(ts); return `${pad(p.h)}:${pad(p.mi)}`; };
+const isoDate = ts => { const p = parts(ts); return `${p.y}-${pad(p.mo + 1)}-${pad(p.d)}`; };
+const fromLocal = (date, time) => Date.parse(`${date}T${time}:00Z`) - OFF;
+const monthStart = (y, mo) => Date.UTC(y, mo, 1) - OFF;
+const fmtMin = m => !m ? "" : m >= 60 ? `${Math.floor(m / 60)}s${m % 60 ? " " + (m % 60) + "d" : ""}` : `${m}d`;
+const fmtClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`; };
+const fmtWhen = ts => { const p = parts(ts); const d = sod(ts) === today0() ? "Bugun" : sod(ts) === today0() - DAY ? "Kecha" : `${p.d}.${pad(p.mo + 1)}.${p.y}`; return `${d} ${hhmm(ts)}`; };
+const MONTHS_FULL = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
+
+/* ---------- Ma'lumotnomalar ---------- */
+const COLUMNS = [{ id: "new", name: "Yangi" }, { id: "doing", name: "Jarayonda", wip: 3 }, { id: "review", name: "Tekshiruvda" }, { id: "done", name: "Bajarildi" }];
+const PRIO = { high: { name: "Dolzarb", color: "var(--high)" }, mid: { name: "O'rta", color: "var(--mid)" }, low: { name: "Quyi", color: "var(--low)" }, none: { name: "Belgilanmagan", color: "var(--none)" } };
+const ROLE = { admin: "Admin", manager: "Bo'lim rahbari", staff: "Xodim" };
+const REM = [["none", "Eslatmasiz"], ["ontime", "O'z vaqtida"], ["15m", "15 daqiqa oldin"], ["1h", "1 soat oldin"], ["1d", "1 kun oldin"]];
+const REP = [["none", "Takrorlanmaydi"], ["daily", "Har kuni"], ["weekdays", "Ish kunlari"], ["weekly", "Har hafta"], ["monthly", "Har oy"]];
+const ACTION = { created: "yaratdi", updated: "o'zgartirdi", status: "holat", auto: "⚡ avtomatik", deleted: "o'chirdi", time: "vaqt" };
+
+/* ---------- Holat ---------- */
+const TOKEN_KEY = "itline-token";
+let TOKEN = localStorage.getItem(TOKEN_KEY);
+const S = { me: null, users: [], boards: [], departments: [], tasks: [], counts: {}, botUsername: null, timer: null };
+const ui = { page: "tasks", board: "all", view: localStorage.getItem("itline-view") || "board", tab: "active", collapsed: {}, dark: localStorage.getItem("itline-theme") === "dark" };
+
+/* ---------- Yordamchilar ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const userById = id => S.users.find(u => u.id === id) || { id, full_name: "—", color: "#9aa0b4" };
+const initials = n => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
+const avatar = id => { const u = userById(id); return `<span class="avatar" style="background:${esc(u.color || "#9aa0b4")}" title="${esc(u.full_name)}">${esc(initials(u.full_name))}</span>`; };
+const flagSvg = p => `<svg width="14" height="14" viewBox="0 0 24 24" fill="${PRIO[p].color}" style="vertical-align:-2px"><path d="M5 21V4h11l-1.5 4L16 12H7v9z"/></svg>`;
+const isToday = t => t.due_at && sod(t.due_at) === today0();
+const debounce = (fn, ms) => { let h; return (...a) => { clearTimeout(h); h = setTimeout(() => fn(...a), ms); }; };
+
+/* ---------- API ---------- */
+let pending = 0;
+const busy = d => { pending += d; $("#loading").classList.toggle("on", pending > 0); };
+async function api(method, path, body) {
+  busy(1);
+  try {
+    const res = await fetch("/api" + path, {
+      method, headers: { "content-type": "application/json", ...(TOKEN ? { authorization: "Bearer " + TOKEN } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && !path.startsWith("/auth/")) { logout(true); throw Object.assign(new Error("Sessiya tugadi, qaytadan kiring"), { status: 401 }); }
+    if (!res.ok && res.status !== 202) throw Object.assign(new Error(data.error || `Xatolik (${res.status})`), { status: res.status });
+    if (data === null || typeof data !== "object") return data; // masalan, GET /timer → null (taymer yoqilmagan)
+    return Object.assign(data, res.status === 202 ? { pending: true } : {});
+  } catch (e) {
+    if (e instanceof TypeError) throw new Error("Internet aloqasi yo'q. Qayta urinib ko'ring.");
+    throw e;
+  } finally { busy(-1); }
+}
+async function act(fn, okText) {
+  try { const r = await fn(); if (okText) toast(okText); return r; }
+  catch (e) { if (e.status !== 401) toast("⚠ " + e.message, "err"); return null; }
+}
+
+/* ---------- Kirish (bot orqali) ---------- */
+let pollTimer = null;
+function showLogin(msg) {
+  $("#app").style.display = "none"; $("#login").style.display = "";
+  $("#loginCard").innerHTML = `<div class="logo">IT</div><h2>IT-Line Vazifalar</h2>
+    <p>Kirish uchun Telegram botimiz orqali tasdiqlang. Avval botga ulangan bo'lishingiz kerak.</p>
+    ${msg ? `<div class="banner">${esc(msg)}</div>` : ""}
+    <button class="btn tg" id="tgLogin">✈️ Telegram orqali kirish</button>`;
+  $("#tgLogin").onclick = startBotLogin;
+}
+async function startBotLogin() {
+  clearInterval(pollTimer);
+  let r;
+  try { r = await api("POST", "/auth/bot"); } catch (e) { showLogin(e.message); return; }
+  window.open(r.url, "_blank");
+  $("#loginCard").innerHTML = `<div class="logo">IT</div><h2>Botda tasdiqlang</h2>
+    <p>Telegram ochildi. Botda <b>Start</b>, keyin <b>«✅ Ha, kiraman»</b> tugmasini bosing.</p>
+    <a class="btn tg" href="${esc(r.url)}" target="_blank" rel="noopener">Telegram ochilmadimi? Shu yerni bosing</a>
+    <p style="font-size:12.5px">Telefonda ochish uchun bu havolani o'zingizga yuboring:<br><span class="linkbox" style="display:inline-block;margin-top:6px">${esc(r.url)}</span></p>
+    <div class="wait"><span class="spin"></span> Tasdiqlash kutilmoqda…</div>
+    <button class="btn" id="cancelLogin">Bekor qilish</button>`;
+  $("#cancelLogin").onclick = () => { clearInterval(pollTimer); showLogin(); };
+  pollTimer = setInterval(async () => {
+    try {
+      const s = await api("GET", `/auth/bot/${r.code}`);
+      if (s.pending) return;
+      clearInterval(pollTimer);
+      TOKEN = s.token; localStorage.setItem(TOKEN_KEY, TOKEN);
+      start();
+    } catch (e) { clearInterval(pollTimer); showLogin(e.message); }
+  }, 2000);
+}
+function logout(expired) {
+  TOKEN = null; localStorage.removeItem(TOKEN_KEY);
+  showLogin(expired ? "Sessiya tugadi, qaytadan kiring." : "");
+}
+
+/* ---------- Yuklash ---------- */
+async function loadRefs() {
+  const [me, users, boards, deps] = await Promise.all([api("GET", "/me"), api("GET", "/users"), api("GET", "/boards"), api("GET", "/departments")]);
+  S.me = me.user; S.counts = me.counts; S.botUsername = me.bot_username; S.users = users; S.boards = boards; S.departments = deps; S.erp = me.erp;
+}
+let seq = 0;
+async function refresh() {
+  if (ui.page !== "tasks") return;
+  const my = ++seq;
+  const p = new URLSearchParams({ tab: ui.tab, sort: $("#sortSel").value, limit: 500 });
+  const q = $("#search").value.trim(); if (q) p.set("q", q);
+  if (ui.board !== "all") p.set("board", ui.board);
+  const reqs = [api("GET", "/tasks?" + p), api("GET", "/tasks/counts"), api("GET", "/timer")];
+  // Doska ko'rinishida "Faol" yorlig'ida oxirgi bajarilganlar ham ko'rinsin
+  const withDone = ui.view === "board" && ui.tab === "active";
+  if (withDone) { const d = new URLSearchParams(p); d.set("tab", "done"); d.set("sort", "created"); d.set("limit", 30); reqs.push(api("GET", "/tasks?" + d)); }
+  try {
+    const [tasks, counts, timer, done] = await Promise.all(reqs);
+    if (my !== seq) return;
+    S.tasks = withDone ? [...tasks, ...done] : tasks; S.counts = counts; S.timer = timer;
+    render();
+  } catch (e) { if (e.status !== 401) toast("⚠ " + e.message, "err"); }
+}
+
+/* ---------- Render ---------- */
+function renderShell() {
+  document.body.classList.toggle("dark", ui.dark);
+  $("#themeBtn").textContent = ui.dark ? "☀ Yorug' rejim" : "🌙 Qorong'i rejim";
+  $("#boardList").innerHTML = [{ id: "all", name: "Barcha vazifalar", color: "var(--muted)" }, ...S.boards].map(b =>
+    `<button class="side-item ${ui.page === "tasks" && String(ui.board) === String(b.id) ? "active" : ""}" data-board="${b.id}"><span><span class="dot" style="background:${esc(b.color || "var(--muted)")}"></span>${esc(b.name)}</span></button>`).join("");
+  const me = S.me;
+  $("#mgrNav").innerHTML = me.role === "staff" ? "" : `<div class="side-title">Boshqaruv</div>
+    <button class="side-item ${ui.page === "reports" ? "active" : ""}" data-page="reports">📊 Hisobot</button>
+    <button class="side-item ${ui.page === "users" ? "active" : ""}" data-page="users">👥 Xodimlar</button>`;
+  const dep = S.departments.find(d => d.id === me.department_id);
+  if (S.erp && S.erp.url) { $("#erpLink").style.display = ""; $("#erpLink").href = S.erp.url; }
+  $("#meCard").innerHTML = `<span class="avatar" style="background:${esc(me.color || "#f57c00")}">${esc(initials(me.full_name))}</span>
+    <div style="min-width:0"><b>${esc(me.full_name)}</b><small>${esc([me.position || ROLE[me.role], dep && dep.name].filter(Boolean).join(" · "))}</small></div>`;
+  const n = S.counts.unread || 0;
+  $("#bellBadge").style.display = n ? "grid" : "none"; $("#bellBadge").textContent = n > 99 ? "99+" : n;
+  renderTimer();
+  const onTasks = ui.page === "tasks";
+  $("#taskArea").style.display = onTasks ? "" : "none"; $("#pageArea").style.display = onTasks ? "none" : "";
+  ["#search", "#sortSel", "#viewSeg"].forEach(s => $(s).style.display = onTasks ? "" : "none");
+}
+function render() {
+  renderShell();
+  if (ui.page !== "tasks") return;
+  $("#boardTitle").textContent = ui.board === "all" ? "Barcha vazifalar" : (S.boards.find(b => b.id === ui.board) || {}).name || "Doska";
+  const c = S.counts;
+  const tabs = [["active", "Faol", c.active], ["mine", "Mening", c.mine], ["given", "Berganlarim"], ["today", "Bugun", c.today], ["late", "Kechikkan", c.late], ["review", "Tekshiruvda", c.review], ["done", "Bajarilgan"], ["all", "Hammasi"]];
+  $("#tabs").innerHTML = tabs.map(([id, name, k]) => `<button class="tab ${ui.tab === id ? "active" : ""} ${id === "late" && k ? "late" : ""}" data-tab="${id}">${name}${k != null ? `<span class="n">${k}</span>` : ""}</button>`).join("");
+  document.querySelectorAll("#viewSeg button").forEach(b => b.classList.toggle("active", b.dataset.view === ui.view));
+  ({ board: renderBoard, list: renderList, matrix: renderMatrix })[ui.view]();
+}
+
+/* ---------- Taymer ---------- */
+function renderTimer() {
+  const tm = S.timer;
+  $("#tpill").classList.toggle("show", !!tm);
+  if (!tm) return;
+  $("#tpillTime").textContent = "⏱ " + fmtClock(Date.now() - tm.started_at);
+  $("#tpillTitle").textContent = tm.title;
+  $("#tpill").title = `«${tm.title}» — vazifani ochish`;
+}
+setInterval(() => {
+  if (S.timer) renderTimer();
+  const el = document.getElementById("tClock"); if (el) el.textContent = fmtClock(Date.now() - Number(el.dataset.since));
+}, 1000);
+async function startTimer(id) {
+  const r = await act(() => api("POST", `/tasks/${id}/timer`));
+  if (!r) return null;
+  S.timer = { task_id: r.id, title: r.title, started_at: r.my_timer }; renderTimer();
+  toast(r.stopped_task_id ? "▶ Taymer shu vazifaga o'tkazildi (avvalgisi to'xtatildi)" : "▶ Taymer yoqildi");
+  return r;
+}
+async function stopTimer() {
+  const r = await act(() => api("POST", "/timer/stop"));
+  if (!r) return null;
+  S.timer = null; renderTimer();
+  if (r.stopped) toast(`⏹ «${r.stopped.title}» — ${fmtMin(Math.max(1, r.stopped.minutes))} yozildi`);
+  if (openId) setCur(await act(() => api("GET", `/tasks/${openId}`)));
+  refresh();
+  return r;
+}
+const spentChip = t => {
+  const plan = t.estimate_min ? " / " + fmtMin(t.estimate_min) : "";
+  if (t.timer_running) return `<span class="chip run" title="Taymer yoqiq"><span class="rdot"></span>${t.spent_min ? fmtMin(t.spent_min) : "ishlanmoqda"}${plan}</span>`;
+  if (t.spent_min) return `<span class="chip ${t.estimate_min && t.spent_min > t.estimate_min ? "over" : ""}" title="Sarflangan / reja">⏱ ${fmtMin(t.spent_min)}${plan}</span>`;
+  return t.estimate_min ? `<span class="chip" title="Taxminiy vaqt">⏱ ${fmtMin(t.estimate_min)}</span>` : "";
+};
+
+function cardHtml(t) {
+  const board = S.boards.find(b => b.id === t.board_id) || {};
+  return `<div class="card p-${t.priority} ${t.status === "done" ? "done" : ""}" draggable="true" data-id="${t.id}">
+    <div class="title">${esc(t.title)}</div>
+    <div class="meta">
+      ${t.due_at ? `<span class="chip ${t.is_late ? "late" : isToday(t) ? "today" : ""}">📅 ${esc(t.due_label)}</span>` : ""}
+      ${spentChip(t)}
+      ${t.checklist_total ? `<span class="chip">☑ ${t.checklist_done}/${t.checklist_total}</span>` : ""}
+      ${t.comment_count ? `<span class="chip">💬 ${t.comment_count}</span>` : ""}
+      ${t.repeat_rule !== "none" ? `<span class="chip">🔁</span>` : ""}
+      ${t.tags.map(g => `<span class="chip">#${esc(g)}</span>`).join("")}
+    </div>
+    <div class="card-foot">
+      <span class="meta">${flagSvg(t.priority)} ${PRIO[t.priority].name} ${ui.board === "all" ? `· <span style="color:${esc(board.color || "var(--muted)")}">${esc(t.board_name)}</span>` : ""}</span>
+      ${avatar(t.assignee_id)}
+    </div>
+  </div>`;
+}
+function renderBoard() {
+  const tasks = S.tasks;
+  $("#view").innerHTML = `<div class="board">${COLUMNS.map(c => {
+    const items = tasks.filter(t => t.status === c.id);
+    return `<div class="col" data-col="${c.id}">
+      <div class="col-head"><span>${c.name} <span class="count">${items.length}</span></span>${c.wip ? `<span class="wip">limit: ${c.wip} / xodim</span>` : c.id === "done" && ui.tab === "active" ? `<span class="wip">oxirgilari</span>` : ""}</div>
+      ${items.map(cardHtml).join("") || `<div class="empty">Kartani shu yerga tashlang</div>`}
+    </div>`;
+  }).join("")}</div>`;
+  bindDrag();
+}
+function renderList() {
+  $("#view").innerHTML = COLUMNS.map(c => {
+    const items = S.tasks.filter(t => t.status === c.id);
+    if (!items.length) return "";
+    const closed = ui.collapsed[c.id];
+    return `<div class="group" style="margin-bottom:12px">
+      <div class="group-head" data-group="${c.id}">${closed ? "›" : "⌄"} ${c.name}<span class="n">${items.length}</span></div>
+      ${closed ? "" : items.map(t => `<div class="row ${t.status === "done" ? "done" : ""}" data-id="${t.id}">
+        <button class="chk p-${t.priority} ${t.status === "done" ? "on" : ""}" data-toggle="${t.id}" title="Bajarildi"></button>
+        <div><div class="t">${esc(t.title)}</div><div class="meta" style="margin-top:4px">${avatar(t.assignee_id)} ${esc(userById(t.assignee_id).full_name)} · ${esc(t.board_name)}
+          ${t.due_at ? `<span class="chip ${t.is_late ? "late" : isToday(t) ? "today" : ""}">📅 ${esc(t.due_label)}</span>` : ""}
+          ${t.tags.map(g => `<span class="chip">#${esc(g)}</span>`).join("")}</div></div>
+        <span>${flagSvg(t.priority)}</span>
+      </div>`).join("")}
+    </div>`;
+  }).join("") || `<div class="empty">Bu yorliqda vazifa yo'q 🎉</div>`;
+}
+function renderMatrix() {
+  const tasks = S.tasks.filter(t => t.status !== "done");
+  const urgent = t => t.due_at && t.due_at - Date.now() < 2 * DAY;
+  const important = t => t.priority === "high" || t.priority === "mid";
+  const quads = [
+    ["Muhim va shoshilinch", "Darhol bajaring", t => important(t) && urgent(t), "var(--high)"],
+    ["Muhim, shoshilinch emas", "Rejalashtiring", t => important(t) && !urgent(t), "var(--mid)"],
+    ["Shoshilinch, muhim emas", "Topshiring", t => !important(t) && urgent(t), "#3b82f6"],
+    ["Muhim ham, shoshilinch ham emas", "Keyinroq", t => !important(t) && !urgent(t), "var(--none)"],
+  ];
+  $("#view").innerHTML = `<div class="matrix">${quads.map(([h, s, f, c]) => {
+    const items = tasks.filter(f);
+    return `<div class="quad" style="border-top:4px solid ${c}"><h3>${h} <small>· ${s} · ${items.length}</small></h3>${items.map(cardHtml).join("") || `<div class="empty">Bo'sh</div>`}</div>`;
+  }).join("")}</div>`;
+}
+
+/* ---------- Holatni o'zgartirish ---------- */
+async function move(id, status, { undo = true } = {}) {
+  const t = S.tasks.find(x => x.id === id);
+  const was = t && t.status;
+  const r = await act(() => api("POST", `/tasks/${id}/move`, { status }));
+  if (!r) return null;
+  if (status === "done" && undo) toast(`✓ "${r.title}" bajarildi.${r.creator_id !== S.me.id ? " ⚡ Bergan xodimga Telegram xabari yuborildi." : ""}${r.next_task_id ? " 🔁 Keyingisi yaratildi." : ""}`, "ok",
+    { label: "Bekor qilish", fn: async () => { await act(() => api("POST", `/tasks/${id}/move`, { status: was || "new" })); refresh(); } });
+  refresh();
+  return r;
+}
+function bindDrag() {
+  document.querySelectorAll(".card").forEach(el => {
+    el.addEventListener("dragstart", e => { e.dataTransfer.setData("text/plain", el.dataset.id); el.classList.add("dragging"); });
+    el.addEventListener("dragend", () => el.classList.remove("dragging"));
+  });
+  document.querySelectorAll(".col").forEach(col => {
+    col.addEventListener("dragover", e => { e.preventDefault(); col.classList.add("over"); });
+    col.addEventListener("dragleave", () => col.classList.remove("over"));
+    col.addEventListener("drop", e => {
+      e.preventDefault(); col.classList.remove("over");
+      const id = Number(e.dataTransfer.getData("text/plain"));
+      const t = S.tasks.find(x => x.id === id);
+      if (t && t.status !== col.dataset.col) move(id, col.dataset.col);
+    });
+  });
+}
+
+/* ---------- Tez qo'shish ---------- */
+let lastParsed = null;
+const showParsed = () => {
+  const p = lastParsed;
+  $("#parsed").innerHTML = !p ? "" : [p.title && `📝 ${p.title}`, p.due_label && `📅 ${p.due_label}`, p.assignee_name && `👤 ${p.assignee_name}`, p.priority && `🚩 ${PRIO[p.priority].name}`, ...p.tags.map(g => "#" + g), p.estimate_min && `⏱ ${fmtMin(p.estimate_min)}`]
+    .filter(Boolean).map(x => `<span class="chip">${esc(x)}</span>`).join("");
+};
+const parseQuick = debounce(async () => {
+  const text = $("#quickInput").value.trim();
+  if (!text) { lastParsed = null; showParsed(); return; }
+  try { const p = await api("POST", "/tasks/parse", { text }); if ($("#quickInput").value.trim() === text) { lastParsed = p; showParsed(); } } catch {}
+}, 300);
+let adding = false;
+async function addQuick() {
+  const text = $("#quickInput").value.trim();
+  if (!text || adding) return;
+  adding = true;
+  const body = { text };
+  if (ui.board !== "all") body.board_id = ui.board;
+  const t = await act(() => api("POST", "/tasks", body));
+  adding = false;
+  if (!t) return;
+  $("#quickInput").value = ""; lastParsed = null; showParsed();
+  refresh();
+  const who = t.assignee_id === S.me.id ? "" : ` · ${userById(t.assignee_id).full_name}ga Telegram orqali yuborildi`;
+  if (!t.due_at) toast(`Vazifa qo'shildi${who}. Muddat qo'shsangiz, bot vaqtida eslatadi.`, "ok", { label: "Muddat qo'shish", fn: () => openTask(t.id, true) });
+  else toast(`✓ Qo'shildi: ${t.title} · ${t.due_label}${who}`);
+}
+
+/* ---------- Vazifa paneli ---------- */
+let openId = null, cur = null;
+async function openTask(id, withDate) {
+  const t = await act(() => api("GET", `/tasks/${id}`));
+  if (!t) return;
+  openId = id; cur = t; renderDrawer();
+  $("#drawer").classList.add("show"); $("#backdrop").classList.add("show");
+  if (withDate && cur.permissions.edit) setTimeout(() => openDatePop($("#dueBtn")), 220);
+}
+function closeTask() { openId = null; cur = null; $("#drawer").classList.remove("show"); $("#backdrop").classList.remove("show"); closePops(); refresh(); }
+const setCur = r => { if (r && openId === r.id) { cur = r; renderDrawer(); } return r; };
+const patchCur = body => act(() => api("PATCH", `/tasks/${cur.id}`, body)).then(setCur);
+
+function timeSection(t) {
+  const closed = ["done", "cancelled"].includes(t.status);
+  const over = t.estimate_min && t.spent_min > t.estimate_min;
+  const pct = t.estimate_min ? Math.min(100, Math.round(t.spent_min / t.estimate_min * 100)) : 0;
+  const entries = t.time_entries.filter(e => e.ended_at).slice(0, 8);
+  return `<div>
+    <div class="section-t"><span>Sarflangan vaqt</span><span class="count">${t.estimate_min ? `reja: ${fmtMin(t.estimate_min)}` : ""}</span></div>
+    <div class="timer-row">
+      ${closed ? "" : t.my_timer ? `<button class="btn stop" id="tStop">⏹ To'xtatish</button>` : `<button class="btn primary" id="tStart">▶ Boshlash</button>`}
+      <div>${t.my_timer ? `<div class="big" id="tClock" data-since="${t.my_timer}">${fmtClock(Date.now() - t.my_timer)}</div>` : `<div class="big">${fmtMin(t.spent_min) || "0d"}</div>`}
+        <small>${t.my_timer ? `Jami: ${fmtMin(t.spent_min) || "0d"}` : "Jami"}${over ? ` · <span style="color:var(--high)">rejadan +${fmtMin(t.spent_min - t.estimate_min)}</span>` : ""}${t.timer_running && !t.my_timer ? " · boshqa xodim ishlamoqda" : ""}</small></div>
+      <span style="flex:1"></span>
+      <div class="inline-add" style="width:170px"><input id="tMin" type="number" min="1" max="1440" placeholder="daqiqa" title="Qo'lda qo'shish (daqiqa)"/><button class="btn" id="tAdd" title="Qo'lda qo'shish">＋</button></div>
+    </div>
+    ${t.estimate_min ? `<div class="progress ${over ? "over" : ""}" style="margin:10px 0 4px"><div style="width:${pct}%"></div></div>` : ""}
+    ${entries.map(e => `<div class="te"><span>${esc(e.user_name)} · ${fmtWhen(e.started_at)}${e.manual ? " · qo'lda" : ""}</span><b>${fmtMin(Math.max(1, e.minutes))}</b>${e.user_id === S.me.id || t.permissions.manage ? `<button class="x" data-tdel="${e.id}" title="O'chirish">✕</button>` : ""}</div>`).join("")}
+  </div>`;
+}
+
+function renderDrawer() {
+  const t = cur; if (!t) return;
+  const can = t.permissions.edit, manage = t.permissions.manage;
+  const done = t.checklist.filter(c => c.done).length;
+  const pct = t.checklist.length ? Math.round(done / t.checklist.length * 100) : 0;
+  const opt = (list, v) => list.map(([k, n]) => `<option value="${k}" ${k === v ? "selected" : ""}>${esc(n)}</option>`).join("");
+  $("#drawer").innerHTML = `
+    <div class="d-top">
+      <button class="btn ${can ? "" : "ro"}" id="dueBtn" style="${t.is_late ? "color:var(--high)" : "color:#3b82f6"}">📅 ${t.due_at ? esc(t.due_label) : "Muddat"}</button>
+      <span class="sp"></span>
+      <span class="count">#${t.id}</span>
+      <button class="btn icon ${can ? "" : "ro"}" id="prioBtn" title="Ustuvorlik">${flagSvg(t.priority)}</button>
+      ${manage ? `<button class="btn icon" id="delBtn" title="O'chirish">🗑</button>` : ""}
+      <button class="btn icon" id="closeBtn" title="Yopish">✕</button>
+    </div>
+    <div class="d-body">
+      ${can ? "" : `<div class="banner">👁 Siz bu vazifani faqat ko'ra olasiz. O'zgartirish — mas'ul, bergan xodim yoki bo'lim rahbari uchun.</div>`}
+      <div class="${can ? "" : "ro"}" style="display:flex;flex-direction:column;gap:14px">
+      <input class="d-title" id="dTitle" value="${esc(t.title)}" />
+      <textarea class="d-desc" id="dDesc" placeholder="Tavsif: nima kutilmoqda, kim nazorat qiladi...">${esc(t.description)}</textarea>
+      <div class="fields">
+        <label>Holat</label><select id="fStatus">${opt(COLUMNS.map(c => [c.id, c.name]), t.status)}</select>
+        <label>Ustuvorlik</label><select id="fPrio">${opt(Object.entries(PRIO).map(([k, p]) => [k, p.name]), t.priority)}</select>
+        <label>Mas'ul</label><select id="fAssignee" ${manage ? "" : "disabled"}>${opt(S.users.map(u => [u.id, u.full_name + (u.position ? " · " + u.position : "")]), t.assignee_id)}</select>
+        <label>Doska</label><select id="fBoard">${opt(S.boards.map(b => [b.id, b.name]), t.board_id)}</select>
+        <label>Taxminiy vaqt</label><select id="fEst">${opt([0, 15, 30, 45, 60, 90, 120, 180, 240, 480].map(m => [m, m ? fmtMin(m) : "—"]), t.estimate_min ?? 0)}</select>
+        <label>Eslatma</label><select id="fRem">${opt(REM, t.reminder)}</select>
+        <label>Takrorlanish</label><select id="fRep">${opt(REP, t.repeat_rule)}</select>
+        <label>Teglar</label><input id="fTags" value="${esc(t.tags.join(", "))}" placeholder="o'quv, imtihon" />
+        <label>Bergan</label><span>${avatar(t.creator_id)} ${esc(userById(t.creator_id).full_name)}</span>
+      </div>
+      ${timeSection(t)}
+      ${t.escalated ? `<div class="banner" style="color:var(--high)">⚡ Muddat o'tgani uchun ustuvorlik avtomatik "Dolzarb"ga ko'tarilgan</div>` : ""}
+      <div>
+        <div class="section-t"><span>Checklist ${t.checklist.length ? `· ${done}/${t.checklist.length}` : ""}</span></div>
+        ${t.checklist.length ? `<div class="progress" style="margin:8px 0"><div style="width:${pct}%"></div></div>` : ""}
+        ${t.checklist.map(c => `<div class="check-item ${c.done ? "on" : ""}"><input type="checkbox" data-ci="${c.id}" ${c.done ? "checked" : ""}/><span>${esc(c.text)}</span><button class="x" data-cdel="${c.id}">✕</button></div>`).join("")}
+        <div class="inline-add" style="margin-top:8px"><input id="ciInput" placeholder="+ Qadam qo'shish" /><button class="btn" id="ciAdd">Qo'shish</button></div>
+      </div>
+      </div>
+      <div>
+        <div class="section-t">Izohlar</div>
+        ${t.comments.map(c => `<div class="comment" style="margin-top:6px"><b>${esc(c.user_name)}</b><time>${fmtWhen(c.created_at)}</time><div>${esc(c.text)}</div></div>`).join("")}
+        <div class="inline-add" style="margin-top:8px"><input id="cmInput" placeholder="Izoh yozing..." /><button class="btn" id="cmAdd">Yuborish</button></div>
+      </div>
+      <div>
+        <div class="section-t">Tarix</div>
+        ${t.activity.slice(0, 15).map(a => `<div class="log">${esc(a.user_name || "Tizim")} ${esc(ACTION[a.action] || a.action)}${a.details ? ": " + esc(a.details) : ""}<time>${fmtWhen(a.created_at)}</time></div>`).join("")}
+      </div>
+    </div>`;
+
+  $("#closeBtn").onclick = closeTask;
+  $("#delBtn") && ($("#delBtn").onclick = async () => { if (confirm(`«${t.title}» o'chirilsinmi?`) && await act(() => api("DELETE", `/tasks/${t.id}`), "Vazifa o'chirildi")) closeTask(); });
+  $("#dTitle").onchange = e => { const v = e.target.value.trim(); if (v && v !== t.title) patchCur({ title: v }); };
+  $("#dDesc").onchange = e => patchCur({ description: e.target.value });
+  $("#fStatus").onchange = async e => { const r = await move(t.id, e.target.value, { undo: false }); if (r) { setCur(r); if (r.next_task_id) toast("🔁 Keyingi takroriy vazifa yaratildi"); } else renderDrawer(); };
+  $("#fPrio").onchange = e => patchCur({ priority: e.target.value });
+  $("#fAssignee").onchange = async e => { const r = await patchCur({ assignee_id: Number(e.target.value) }); if (r && r.assignee_id !== S.me.id) toast(`${userById(r.assignee_id).full_name}ga Telegram orqali xabar yuborildi`); };
+  $("#fBoard").onchange = e => patchCur({ board_id: Number(e.target.value) });
+  $("#fEst").onchange = e => patchCur({ estimate_min: Number(e.target.value) || null });
+  $("#fRem").onchange = e => patchCur({ reminder: e.target.value });
+  $("#fRep").onchange = e => patchCur({ repeat_rule: e.target.value });
+  $("#fTags").onchange = e => patchCur({ tags: e.target.value.split(",").map(s => s.trim().replace(/^#/, "")).filter(Boolean) });
+  document.querySelectorAll("[data-ci]").forEach(cb => cb.onchange = async () => {
+    const before = cur.status;
+    const r = await act(() => api("PATCH", `/tasks/${t.id}/checklist/${cb.dataset.ci}`, { done: cb.checked }));
+    if (r && before !== "review" && r.status === "review") toast("⚡ Checklist to'liq bajarildi — vazifa \"Tekshiruvda\"ga o'tkazildi.", "info");
+    r ? setCur(r) : renderDrawer();
+  });
+  document.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => act(() => api("DELETE", `/tasks/${t.id}/checklist/${b.dataset.cdel}`)).then(setCur));
+  const addCi = async () => { const v = $("#ciInput").value.trim(); if (!v) return; if (setCur(await act(() => api("POST", `/tasks/${t.id}/checklist`, { text: v })))) $("#ciInput").focus(); };
+  $("#ciAdd").onclick = addCi; $("#ciInput").onkeydown = e => e.key === "Enter" && addCi();
+  const addCm = async () => { const v = $("#cmInput").value.trim(); if (!v) return; if (setCur(await act(() => api("POST", `/tasks/${t.id}/comments`, { text: v })))) $("#cmInput").focus(); };
+  $("#cmAdd").onclick = addCm; $("#cmInput").onkeydown = e => e.key === "Enter" && addCm();
+  $("#tStart") && ($("#tStart").onclick = async () => { setCur(await startTimer(t.id)); refresh(); });
+  $("#tStop") && ($("#tStop").onclick = () => stopTimer());
+  const addMin = async () => { const m = Number($("#tMin").value); if (!m) return; const r = await act(() => api("POST", `/tasks/${t.id}/time`, { minutes: m }), `⏱ +${fmtMin(m)} qo'shildi`); if (r) setCur(r); };
+  $("#tAdd").onclick = addMin; $("#tMin").onkeydown = e => e.key === "Enter" && addMin();
+  document.querySelectorAll("[data-tdel]").forEach(b => b.onclick = () => act(() => api("DELETE", `/tasks/${t.id}/time/${b.dataset.tdel}`)).then(setCur));
+  $("#prioBtn").onclick = e => { e.stopPropagation(); openPrioPop(e.currentTarget); };
+  $("#dueBtn").onclick = e => { e.stopPropagation(); openDatePop(e.currentTarget); };
+}
+
+/* ---------- Popoverlar ---------- */
+function placePop(pop, anchor, alignRight) {
+  const r = anchor.getBoundingClientRect();
+  pop.classList.add("show");
+  const w = pop.offsetWidth;
+  pop.style.top = (r.bottom + 6 + window.scrollY) + "px";
+  pop.style.left = Math.max(8, Math.min(alignRight ? r.right - w : r.left, window.innerWidth - w - 8)) + "px";
+}
+function closePops() { document.querySelectorAll(".pop").forEach(p => p.classList.remove("show")); }
+function openPrioPop(anchor) {
+  $("#prioPop").innerHTML = Object.entries(PRIO).map(([k, p]) => `<button class="opt ${cur.priority === k ? "sel" : ""}" data-p="${k}">${flagSvg(k)} ${p.name} ${cur.priority === k ? "✓" : ""}</button>`).join("");
+  placePop($("#prioPop"), anchor);
+  $("#prioPop").querySelectorAll("[data-p]").forEach(b => b.onclick = () => { closePops(); patchCur({ priority: b.dataset.p }); });
+}
+
+/* Sana: Sana / Davomiylik (TickTick uslubida), Toshkent vaqti */
+let dp = null;
+function openDatePop(anchor) {
+  const t = cur, base = t.due_at;
+  const bp = parts(base || Date.now());
+  dp = { mode: t.start_at ? "duration" : "date", sel: base ? sod(base) : null, y: bp.y, mo: bp.mo,
+         time: base && !t.all_day && !t.start_at ? hhmm(base) : "",
+         sd: t.start_at ? isoDate(t.start_at) : "", st: t.start_at ? hhmm(t.start_at) : "", ed: t.end_at ? isoDate(t.end_at) : "", et: t.end_at ? hhmm(t.end_at) : "",
+         reminder: t.reminder, repeat: t.repeat_rule };
+  renderDatePop(); placePop($("#datePop"), anchor);
+}
+function renderDatePop() {
+  const p = $("#datePop");
+  const sel = (id, opts, v) => `<select id="${id}">${opts.map(([k, n]) => `<option value="${k}" ${k === v ? "selected" : ""}>${n}</option>`).join("")}</select>`;
+  let body;
+  if (dp.mode === "date") {
+    const first = monthStart(dp.y, dp.mo), wd = (new Date(Date.UTC(dp.y, dp.mo, 1)).getUTCDay() + 6) % 7;
+    const days = Array.from({ length: 42 }, (_, i) => first + (i - wd) * DAY);
+    body = `
+      <div class="quickdates">
+        <button data-q="0">☀️<small>Bugun</small></button><button data-q="1">🌅<small>Ertaga</small></button>
+        <button data-q="7">📆<small>+7 kun</small></button><button data-q="eve">🌙<small>Kechqurun</small></button>
+      </div>
+      <div class="dp-month"><button data-mo="-1">‹</button><span>${MONTHS_FULL[dp.mo]} ${dp.y}</span><button data-mo="1">›</button></div>
+      <div class="dp-cal">${["Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"].map(d => `<div class="h">${d}</div>`).join("")}
+        ${days.map(d => `<button data-day="${d}" class="${parts(d).mo !== dp.mo ? "muted" : ""} ${d === today0() ? "today" : ""} ${d === dp.sel ? "sel" : ""}">${parts(d).d}</button>`).join("")}
+      </div>
+      <div class="dp-row" style="margin-top:10px"><span>🕒 Vaqt</span><input type="time" id="dpTime" value="${dp.time}" style="grid-column:span 2"/></div>`;
+  } else {
+    body = `
+      <div class="dp-row" style="margin-top:12px"><span>Boshlanish</span><input type="date" id="dpSD" value="${dp.sd}"/><input type="time" id="dpST" value="${dp.st}"/></div>
+      <div class="dp-row"><span>Tugash</span><input type="date" id="dpED" value="${dp.ed}"/><input type="time" id="dpET" value="${dp.et}"/></div>
+      <div class="dp-row"><span>Vaqt zonasi</span><select style="grid-column:span 2" disabled><option>Toshkent, GMT+5</option></select></div>`;
+  }
+  p.innerHTML = `
+    <div class="seg"><button data-mode="date" class="${dp.mode === "date" ? "active" : ""}">Sana</button><button data-mode="duration" class="${dp.mode === "duration" ? "active" : ""}">Davomiylik</button></div>
+    ${body}
+    <div class="dp-row"><span>⏰ Eslatma</span><span style="grid-column:span 2">${sel("dpRem", REM, dp.reminder)}</span></div>
+    <div class="dp-row"><span>🔁 Takror</span><span style="grid-column:span 2">${sel("dpRep", REP, dp.repeat)}</span></div>
+    <div class="dp-foot"><button class="btn" id="dpClear">Tozalash</button><button class="btn primary" id="dpOk">OK</button></div>`;
+  const keep = () => {
+    if ($("#dpTime")) dp.time = $("#dpTime").value;
+    if ($("#dpSD")) { dp.sd = $("#dpSD").value; dp.st = $("#dpST").value; dp.ed = $("#dpED").value; dp.et = $("#dpET").value; }
+    dp.reminder = $("#dpRem").value; dp.repeat = $("#dpRep").value;
+  };
+  p.onclick = e => e.stopPropagation();
+  p.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
+    keep(); dp.mode = b.dataset.mode;
+    if (dp.mode === "duration" && !dp.sd) { const d = isoDate(dp.sel ?? today0()); Object.assign(dp, { sd: d, st: "13:00", ed: d, et: "14:00" }); }
+    renderDatePop();
+  });
+  p.querySelectorAll("[data-mo]").forEach(b => b.onclick = () => { keep(); const m = dp.mo + Number(b.dataset.mo); dp.y += Math.floor(m / 12); dp.mo = (m + 12) % 12; renderDatePop(); });
+  p.querySelectorAll("[data-day]").forEach(b => b.onclick = () => { keep(); dp.sel = Number(b.dataset.day); renderDatePop(); });
+  p.querySelectorAll("[data-q]").forEach(b => b.onclick = () => {
+    keep(); const q = b.dataset.q;
+    dp.sel = today0() + (q === "eve" ? 0 : Number(q)) * DAY;
+    if (q === "eve") dp.time = "19:00";
+    const sp = parts(dp.sel); dp.y = sp.y; dp.mo = sp.mo; renderDatePop();
+  });
+  $("#dpClear").onclick = () => { closePops(); patchCur({ due_at: null, start_at: null, end_at: null, all_day: false, repeat_rule: "none" }); };
+  $("#dpOk").onclick = async () => {
+    keep();
+    const body = { reminder: dp.reminder, repeat_rule: dp.repeat };
+    if (dp.mode === "date") {
+      if (dp.sel == null) { closePops(); if (dp.reminder !== cur.reminder || dp.repeat !== cur.repeat_rule) patchCur(body); return; }
+      const [h, m] = (dp.time || "23:59").split(":").map(Number);
+      Object.assign(body, { due_at: dp.sel + h * HOUR + m * MINUTE, all_day: !dp.time, start_at: null, end_at: null });
+    } else {
+      if (!dp.sd || !dp.ed) { toast("Boshlanish va tugash sanasini kiriting", "err"); return; }
+      const s = fromLocal(dp.sd, dp.st || "09:00"), e = fromLocal(dp.ed, dp.et || "10:00");
+      if (e <= s) { toast("Tugash vaqti boshlanishdan keyin bo'lishi kerak.", "err"); return; }
+      Object.assign(body, { start_at: s, end_at: e, all_day: false });
+    }
+    closePops();
+    const r = await patchCur(body);
+    if (r) toast(`📅 Muddat: ${r.due_label}. Bot ${({ ontime: "o'z vaqtida", "15m": "15 daqiqa oldin", "1h": "1 soat oldin", "1d": "1 kun oldin" })[r.reminder] || "eslatmaydi"}${r.reminder !== "none" ? " eslatadi" : ""}.`);
+  };
+}
+
+/* Bildirishnomalar */
+async function openNotes(anchor) {
+  const notes = await act(() => api("GET", "/notifications?limit=40"));
+  if (!notes) return;
+  $("#notesPop").innerHTML = `<div class="section-t" style="padding:6px 12px">🔔 Bildirishnomalar <span class="count">Telegram'ga ham yuborilgan</span></div>` +
+    (notes.map(n => `<div class="note-item ${n.read ? "" : "unread"}" ${n.task_id ? `data-note-task="${n.task_id}"` : ""}>${esc(n.text).replace(/\n/g, "<br>")}<time>${fmtWhen(n.created_at)}</time></div>`).join("") || `<div class="empty">Hozircha xabar yo'q</div>`);
+  placePop($("#notesPop"), anchor, true);
+  $("#notesPop").onclick = e => { e.stopPropagation(); const n = e.target.closest("[data-note-task]"); if (n) { closePops(); openTask(Number(n.dataset.noteTask)); } };
+  if (notes.some(n => !n.read)) api("POST", "/notifications/read", {}).then(r => { S.counts.unread = r.unread; renderShell(); }).catch(() => {});
+}
+
+/* ---------- Hisobot (rahbar va admin) ---------- */
+async function renderReports(days = Number(localStorage.getItem("itline-rep-days")) || 30) {
+  $("#boardTitle").textContent = "📊 Hisobot";
+  const from = today0() - (days - 1) * DAY;
+  const rows = await act(() => api("GET", `/reports/summary?from=${from}`));
+  if (!rows) return;
+  const sum = k => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
+  const withDue = sum("done_with_due"), onTime = sum("done_on_time");
+  const pctColor = p => p == null ? "var(--none)" : p >= 80 ? "var(--low)" : p >= 50 ? "var(--mid)" : "var(--high)";
+  $("#pageArea").innerHTML = `
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap">
+      <div class="seg" id="repDays">${[7, 30, 90].map(d => `<button data-days="${d}" class="${d === days ? "active" : ""}">${d} kun</button>`).join("")}</div>
+      <span class="count">${S.me.role === "manager" ? "Faqat o'z bo'limingiz doskalari" : "Barcha bo'limlar"} · bajarilganlar tanlangan davr bo'yicha, ochiq va kechikkanlar — hozirgi holat</span>
+    </div>
+    <div class="kpis" style="margin-bottom:14px">
+      <div class="kpi"><span>Bajarildi</span><b>${sum("done")}</b></div>
+      <div class="kpi"><span>O'z vaqtida</span><b style="color:${pctColor(withDue ? Math.round(onTime / withDue * 100) : null)}">${withDue ? Math.round(onTime / withDue * 100) + "%" : "—"}</b></div>
+      <div class="kpi"><span>Ochiq vazifalar</span><b>${sum("open")}</b></div>
+      <div class="kpi"><span>Kechikkan</span><b style="color:${sum("late") ? "var(--high)" : "inherit"}">${sum("late")}</b></div>
+      <div class="kpi"><span>Sarflangan vaqt</span><b>${fmtMin(sum("spent_min")) || "—"}</b></div>
+    </div>
+    <table class="rep"><thead><tr><th>Xodim</th><th class="num">Bajarildi</th><th>O'z vaqtida</th><th class="num">Ochiq</th><th class="num">Kechikkan</th><th class="num">Bajarilgan ish</th><th class="num">Sarflangan</th></tr></thead>
+    <tbody>${rows.map(r => `<tr><td>${avatar(r.user_id)} ${esc(r.full_name)}</td><td class="num">${r.done}</td>
+      <td>${r.on_time_pct == null ? `<span class="count">—</span>` : `<div style="display:flex;gap:8px;align-items:center"><div class="bar"><div style="width:${r.on_time_pct}%;background:${pctColor(r.on_time_pct)}"></div></div>${r.on_time_pct}%</div>`}</td>
+      <td class="num">${r.open}</td><td class="num" style="${Number(r.late) ? "color:var(--high);font-weight:600" : ""}">${r.late}</td><td class="num">${fmtMin(Number(r.done_estimate_min)) || "—"}</td><td class="num">${fmtMin(Number(r.spent_min)) || "—"}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Ma'lumot yo'q</td></tr>`}</tbody></table>
+    <p class="count" style="margin-top:10px">"Bajarilgan ish" — bajarilgan vazifalarning taxminiy vaqtlari yig'indisi. "Sarflangan" — taymer va qo'lda yozilgan haqiqiy vaqt. "O'z vaqtida" — muddati bor vazifalardan muddatigacha bajarilganlari ulushi.</p>`;
+  $("#repDays").onclick = e => { const b = e.target.closest("[data-days]"); if (b) { localStorage.setItem("itline-rep-days", b.dataset.days); renderReports(Number(b.dataset.days)); } };
+}
+
+/* ---------- Xodimlar ---------- */
+async function renderUsers() {
+  $("#boardTitle").textContent = "👥 Xodimlar";
+  const users = await act(() => api("GET", "/users"));
+  if (!users) return;
+  S.users = users;
+  const isAdmin = S.me.role === "admin";
+  const dep = id => (S.departments.find(d => d.id === id) || {}).name || "—";
+  const erp = isAdmin ? await api("GET", "/integrations/erp/status").catch(() => null) : null;
+  const erpUsers = users.filter(u => u.erp_linked);
+  const ls = erp && erp.last_sync;
+  $("#pageArea").innerHTML = `
+    ${isAdmin ? `<div style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" id="addUser">+ Xodim qo'shish</button>
+      ${erp && erp.enabled ? `<button class="btn" id="erpSync">🔄 ITLINE platformasidan yangilash</button>
+        <span class="count">🏫 Platforma bilan bog'langan: ${erp.linked} ta${ls ? ` · oxirgi yangilanish: ${fmtWhen(ls.at)}` : ""} · ro'yxat soatiga bir marta o'zi yangilanadi</span>`
+      : erp ? `<span class="count">🏫 ITLINE platformasi ulanmagan (ERP_API_URL, ERP_INTEGRATION_KEY, ERP_SSO_SECRET)</span>` : ""}</div>` : ""}
+    <table class="rep"><thead><tr><th>Xodim</th><th>Lavozim</th><th>Bo'lim</th><th>Rol</th><th>Telegram</th>${erp && erp.enabled ? "<th>Platforma</th>" : ""}${isAdmin ? "<th></th>" : ""}</tr></thead>
+    <tbody>${users.map(u => `<tr><td>${avatar(u.id)} ${esc(u.full_name)}</td><td>${esc(u.position || "—")}</td><td>${esc(dep(u.department_id))}</td><td>${ROLE[u.role]}</td>
+      <td>${u.telegram_linked ? `<span class="tag-ok">✅ ulangan</span>` : `<span class="tag-wait">⏳ ulanmagan</span>`}${u.telegram_username ? ` · @${esc(u.telegram_username)}` : ""}</td>
+      ${erp && erp.enabled ? `<td>${u.erp_linked ? `<span class="tag-ok">🏫 bog'langan</span>` : erpUsers.length ? `<button class="btn" data-merge="${u.id}" title="Platformadagi yozuv bilan birlashtirish">🏫 Bog'lash</button>` : "—"}</td>` : ""}
+      ${isAdmin ? `<td>${u.telegram_linked ? "" : `<button class="btn" data-invite="${u.id}">🔗 Taklif havolasi</button>`}</td>` : ""}</tr>`).join("")}</tbody></table>
+    ${isAdmin ? "" : `<p class="count" style="margin-top:10px">Xodim qo'shish faqat admin uchun.</p>`}`;
+  $("#addUser") && ($("#addUser").onclick = openAddUser);
+  $("#erpSync") && ($("#erpSync").onclick = async () => {
+    const r = await act(() => api("POST", "/integrations/erp/sync"));
+    if (r) { toast(`🏫 Yangilandi: ${r.created} ta yangi, ${r.linked} ta bog'landi, ${r.updated} ta o'zgardi, ${r.deactivated} ta nofaol`); S.users = await api("GET", "/users"); renderUsers(); }
+  });
+  document.querySelectorAll("[data-merge]").forEach(b => b.onclick = () => {
+    const u = users.find(x => x.id === Number(b.dataset.merge));
+    openModal(`<h3 style="margin-top:0">🏫 ${esc(u.full_name)} — platforma bilan bog'lash</h3>
+      <p class="count">Platformadan kelgan qaysi yozuv shu xodimniki? Uning vazifalari va tarixi ${esc(u.full_name)}ga o'tadi, ortiqcha yozuv o'chadi. Shundan keyin platformadan kirganda shu akkaunt ochiladi (Telegram ulanishi saqlanadi).</p>
+      <select id="mergeFrom" style="width:100%;padding:8px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--text)">
+        ${erpUsers.map(e => `<option value="${e.id}">${esc(e.full_name)}${e.position ? " · " + esc(e.position) : ""}</option>`).join("")}</select>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn" id="mCancel">Bekor qilish</button><button class="btn primary" id="mOk">Bog'lash</button></div>`, () => {
+      $("#mCancel").onclick = closeModal;
+      $("#mOk").onclick = async () => {
+        const from = Number($("#mergeFrom").value), name = (erpUsers.find(e => e.id === from) || {}).full_name;
+        if (!confirm(`«${name}» yozuvi «${u.full_name}» bilan birlashtirilsinmi? Buni ortga qaytarib bo'lmaydi.`)) return;
+        const r = await act(() => api("POST", `/users/${u.id}/link-erp`, { from_user_id: from }), "🏫 Bog'landi");
+        if (r) { closeModal(); S.users = await api("GET", "/users"); renderUsers(); }
+      };
+    });
+  });
+  document.querySelectorAll("[data-invite]").forEach(b => b.onclick = async () => {
+    const u = users.find(x => x.id === Number(b.dataset.invite));
+    const r = await act(() => api("POST", `/users/${u.id}/invite`));
+    if (r) showInvite(u, r.invite_code);
+  });
+}
+function openModal(html, bind) { $("#modal").innerHTML = html; $("#modalBg").classList.add("show"); bind && bind(); }
+function closeModal() { $("#modalBg").classList.remove("show"); }
+$("#modalBg").onclick = e => { if (e.target === $("#modalBg")) closeModal(); };
+function openAddUser() {
+  openModal(`<h3>Yangi xodim</h3>
+    <input id="uName" placeholder="Ism familiya *" />
+    <input id="uPos" placeholder="Lavozim (masalan: Mentor, Administrator)" />
+    <input id="uTg" placeholder="Telegram username (ixtiyoriy), masalan @aziz" />
+    <select id="uDep">${S.departments.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join("")}</select>
+    <select id="uRole"><option value="staff">Xodim</option><option value="manager">Bo'lim rahbari</option><option value="admin">Admin</option></select>
+    <div class="dp-foot"><button class="btn" id="uCancel">Bekor qilish</button><button class="btn primary" id="uSave">Qo'shish va havola olish</button></div>`, () => {
+    $("#uName").focus();
+    $("#uCancel").onclick = closeModal;
+    $("#uSave").onclick = async () => {
+      const full_name = $("#uName").value.trim();
+      if (full_name.length < 2) { $("#uName").focus(); return; }
+      const r = await act(() => api("POST", "/users", { full_name, position: $("#uPos").value.trim() || null, telegram_username: $("#uTg").value.trim() || null, department_id: Number($("#uDep").value), role: $("#uRole").value }));
+      if (r) { showInvite(r, r.invite_code); renderUsers(); }
+    };
+  });
+}
+function showInvite(user, code) {
+  const link = S.botUsername ? `https://t.me/${S.botUsername}?start=${code}` : `/start ${code}`;
+  openModal(`<h3>🔗 Taklif havolasi</h3>
+    <div><b>${esc(user.full_name)}</b> shu havolani ochib botga ulanadi:</div>
+    <div class="linkbox">${esc(link)}</div>
+    <p class="count" style="margin:0">Havola bir marta ishlaydi. Telegram username kiritilgan bo'lsa, xodim botga oddiy /start bosib ham ulanishi mumkin.</p>
+    <div class="dp-foot"><button class="btn" id="iClose">Yopish</button><button class="btn primary" id="iCopy">⧉ Nusxalash</button></div>`, () => {
+    $("#iClose").onclick = closeModal;
+    $("#iCopy").onclick = () => { navigator.clipboard && navigator.clipboard.writeText(link); toast("Havola nusxalandi — xodimga Telegram'da yuboring"); };
+  });
+}
+
+/* ---------- Toast ---------- */
+function toast(text, kind = "ok", action) {
+  const el = document.createElement("div");
+  el.className = "toast " + (kind === "info" ? "info" : "");
+  if (kind === "err") el.style.cssText = "background:#3b1a1c;color:#ffd5d6;border-left-color:var(--high)";
+  el.innerHTML = `<div class="tb"><span>${esc(text)}</span><button class="close">✕</button></div>${action ? `<button class="act">${esc(action.label)}</button>` : ""}`;
+  el.querySelector(".close").onclick = () => el.remove();
+  if (action) el.querySelector(".act").onclick = () => { el.remove(); action.fn(); };
+  $("#toasts").appendChild(el);
+  while ($("#toasts").children.length > 3) $("#toasts").firstChild.remove();
+  setTimeout(() => el.remove(), action ? 8000 : kind === "err" ? 7000 : 4500);
+}
+
+/* ---------- Hodisalar ---------- */
+function goPage(page) {
+  ui.page = page; closePops();
+  if (page === "tasks") { renderShell(); refresh(); return; }
+  renderShell();
+  $("#pageArea").innerHTML = `<div class="empty"><span class="spin" style="display:inline-block"></span></div>`;
+  (page === "reports" ? renderReports : renderUsers)();
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-board]"); if (b) { ui.board = b.dataset.board === "all" ? "all" : Number(b.dataset.board); goPage("tasks"); return; }
+  const pg = e.target.closest("[data-page]"); if (pg) { goPage(pg.dataset.page); return; }
+  const tb = e.target.closest("[data-tab]"); if (tb) { ui.tab = tb.dataset.tab; render(); refresh(); return; }
+  const v = e.target.closest("[data-view]"); if (v) { ui.view = v.dataset.view; localStorage.setItem("itline-view", ui.view); render(); refresh(); return; }
+  const g = e.target.closest("[data-group]"); if (g) { ui.collapsed[g.dataset.group] = !ui.collapsed[g.dataset.group]; render(); return; }
+  const tg = e.target.closest("[data-toggle]"); if (tg) { const t = S.tasks.find(x => x.id === Number(tg.dataset.toggle)); move(t.id, t.status === "done" ? "new" : "done"); return; }
+  const c = e.target.closest(".card, .row"); if (c && c.dataset.id && !e.target.closest(".drawer")) { openTask(Number(c.dataset.id)); return; }
+  if (!e.target.closest(".pop")) closePops();
+});
+$("#backdrop").onclick = closeTask;
+document.addEventListener("keydown", e => { if (e.key === "Escape") { if (document.querySelector(".pop.show")) closePops(); else if ($("#modalBg").classList.contains("show")) closeModal(); else if (openId) closeTask(); } });
+$("#quickAdd").onclick = addQuick;
+$("#quickInput").onkeydown = e => e.key === "Enter" && addQuick();
+$("#quickInput").oninput = parseQuick;
+$("#search").oninput = debounce(refresh, 300);
+$("#sortSel").onchange = refresh;
+$("#tpill").onclick = e => { if (e.target.closest("#tpillStop")) return; S.timer && openTask(S.timer.task_id); };
+$("#tpillStop").onclick = e => { e.stopPropagation(); stopTimer(); };
+$("#bellBtn").onclick = e => { e.stopPropagation(); openNotes(e.currentTarget); };
+$("#themeBtn").onclick = () => { ui.dark = !ui.dark; localStorage.setItem("itline-theme", ui.dark ? "dark" : "light"); renderShell(); };
+$("#logoutBtn").onclick = () => { if (confirm("Tizimdan chiqasizmi?")) logout(); };
+$("#micBtn").onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { toast("Bu brauzer ovozni tanimaydi. Chrome yoki Edge'da sinab ko'ring.", "info"); return; }
+  const r = new SR(); r.lang = "uz-UZ"; r.interimResults = false;
+  $("#micBtn").textContent = "⏺";
+  r.onresult = e => { $("#quickInput").value = e.results[0][0].transcript; parseQuick(); toast("Ovoz matnga aylantirildi — tekshirib, Qo'shish tugmasini bosing.", "info"); };
+  r.onend = () => { $("#micBtn").textContent = "🎤"; };
+  r.onerror = () => toast("Ovozni tanib bo'lmadi.", "info");
+  r.start();
+};
+// Boshqa oynada ish qilib qaytganda yangilash
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && TOKEN && S.me && !openId) refresh(); });
+setInterval(() => { if (document.visibilityState === "visible" && TOKEN && S.me && !openId && ui.page === "tasks") refresh(); }, 60_000);
+
+/* ---------- Ishga tushirish ---------- */
+async function start() {
+  document.body.classList.toggle("dark", ui.dark);
+  try { await loadRefs(); } catch (e) { if (e.status !== 401) showLogin(e.message); return; }
+  $("#login").style.display = "none"; $("#app").style.display = "";
+  goPage("tasks");
+  const m = /task=(\d+)/.exec(location.hash);
+  if (m) openTask(Number(m[1]));
+}
+(async () => {
+  document.body.classList.toggle("dark", ui.dark);
+  // ITLINE platformasidan kelgan bir martalik kalit: /#erp=<token>
+  const erpTok = /(?:^#|&)erp=([^&]+)/.exec(location.hash);
+  if (erpTok) {
+    history.replaceState(null, "", location.pathname + location.search); // kalit manzil satrida va tarixda qolmasin
+    try { const r = await api("POST", "/auth/erp", { token: decodeURIComponent(erpTok[1]) }); TOKEN = r.token; localStorage.setItem(TOKEN_KEY, TOKEN); }
+    catch (e) { if (!TOKEN) { showLogin(e.message); return; } toast("⚠ " + e.message, "err"); }
+  }
+  const dev = new URLSearchParams(location.search).get("dev");
+  if (dev) {
+    try { const r = await api("POST", "/auth/dev", { user_id: Number(dev) }); TOKEN = r.token; localStorage.setItem(TOKEN_KEY, TOKEN); }
+    catch (e) { showLogin(e.message); return; }
+  }
+  if (!TOKEN) { showLogin(); return; }
+  start();
+})();
+</script>
+</body>
+</html>

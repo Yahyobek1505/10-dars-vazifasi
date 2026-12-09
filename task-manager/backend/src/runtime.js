@@ -6,6 +6,7 @@ import { createService } from "./service.js";
 import { createApp } from "./app.js";
 import { createTelegramClient, createNotifier } from "./telegram.js";
 import { createBot } from "./bot.js";
+import { erpConfig } from "./erp.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -25,6 +26,7 @@ export async function buildFromEnv(env = process.env) {
   const app = createApp({
     svc, tg, bot, publicUrl, digestHour, webAppUrl,
     autoTick: env.AUTO_TICK !== "0",
+    erp: erpConfig(env),
     sessionSecret: env.SESSION_SECRET,
     botToken: env.BOT_TOKEN ?? "",
     cronSecret: env.CRON_SECRET ?? "",

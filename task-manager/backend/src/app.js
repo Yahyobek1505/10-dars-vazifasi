@@ -4,6 +4,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { HttpError } from "./service.js";
 import { verifyInitData, signToken, verifyToken } from "./auth.js";
 import { BOT_COMMANDS } from "./bot.js";
+import { verifyErpToken, fetchRoster } from "./erp.js";
 
 /** Webhook maxfiy kaliti bot tokenidan hosil qilinadi — alohida sozlama shart emas */
 export const webhookSecretFor = botToken => createHmac("sha256", botToken).update("itline-webhook").digest("hex").slice(0, 48);
@@ -11,6 +12,7 @@ export const webhookSecretFor = botToken => createHmac("sha256", botToken).updat
 export function createApp({
   svc, sessionSecret, botToken = "", tg = null, bot = null, cronSecret = "", publicUrl = "",
   allowDevLogin = false, corsOrigin = "*", staticDir = null, digestHour = 8, webAppUrl = "", autoTick = false,
+  erp = { enabled: false }, fetchImpl = globalThis.fetch,
 }) {
   if (!sessionSecret || sessionSecret.length < 16) throw new Error("SESSION_SECRET kamida 16 belgidan iborat bo'lishi kerak");
   const app = express();
@@ -24,11 +26,23 @@ export function createApp({
     if (req.method === "OPTIONS") return res.sendStatus(204);
     next();
   });
+  // ITLINE platformasidan xodimlar ro'yxati: soatiga bir marta (avtomatik tekshiruv yoki cron bilan)
+  const erpSync = async () => svc.syncErpRoster(await fetchRoster(erp, fetchImpl));
+  const maybeErpSync = async () => {
+    if (erp.enabled && await svc.claimInterval("erp_sync_tick", 60 * 60_000)) return erpSync().catch(e => { console.error("ITLINE sinxronlash xatosi:", e.message); return null; });
+    return null;
+  };
+  const fullTick = async () => {
+    const res = await svc.tick({ digestHour });
+    const synced = await maybeErpSync();
+    return synced ? { ...res, erp: synced } : res;
+  };
+
   // Avtomatik tekshiruv: har qanday so'rov kelganda, oxirgisidan 1 daqiqa o'tgan bo'lsa — eslatmalar va kechikishlar.
   // Javobni kutdirmaydi; Vercel'da waitUntil orqali funksiya tekshiruv tugaguncha yashaydi.
   if (autoTick) app.use("/api", (req, res, next) => {
     if (!req.path.startsWith("/cron/")) {
-      const job = svc.claimTick().then(won => won && svc.tick({ digestHour })).catch(e => console.error("Avtomatik tekshiruv xatosi:", e));
+      const job = svc.claimTick().then(won => won && fullTick()).catch(e => console.error("Avtomatik tekshiruv xatosi:", e));
       globalThis[Symbol.for("@vercel/request-context")]?.get?.()?.waitUntil?.(job);
     }
     next();
@@ -80,6 +94,22 @@ export function createApp({
     throw new HttpError(410, "Kirish havolasi eskirdi. Qaytadan urinib ko'ring.");
   });
 
+  // ITLINE platformasidan parolsiz kirish: platforma 60 soniyalik bir martalik kalit beradi (docs: backend/README.md)
+  app.post("/api/auth/erp", async (req, res) => {
+    if (!erp.enabled) throw new HttpError(503, "ITLINE platformasi bilan integratsiya sozlanmagan");
+    const claims = verifyErpToken(req.body?.token, erp.ssoSecret, svc.now());
+    if (!claims) throw new HttpError(401, "Kirish kaliti noto'g'ri yoki eskirgan. ITLINE platformasidan qaytadan oching.");
+    if (!(await svc.claimErpJti(claims.jti, claims.exp))) throw new HttpError(401, "Bu kirish kaliti allaqachon ishlatilgan. ITLINE platformasidan qaytadan oching.");
+    let user = await svc.userByErp(claims.sub);
+    if (!user) {
+      // Yangi xodim: ro'yxatni darhol yangilaymiz
+      try { await erpSync(); } catch (e) { console.error("ITLINE sinxronlash xatosi:", e.message); }
+      user = await svc.userByErp(claims.sub);
+    }
+    if (!user) throw new HttpError(403, "Siz vazifalar tizimida topilmadingiz. Administratorga murojaat qiling.");
+    res.json(issue(user));
+  });
+
   if (allowDevLogin) {
     // Faqat lokal sinov uchun: ALLOW_DEV_LOGIN=1
     app.post("/api/auth/dev", async (req, res) => {
@@ -103,7 +133,7 @@ export function createApp({
   });
 
   /* ---------- Cron: eslatmalar, kechikishlar, ertalabki hisobot ---------- */
-  app.all("/api/cron/tick", requireCron, async (req, res) => res.json(await svc.tick({ digestHour })));
+  app.all("/api/cron/tick", requireCron, async (req, res) => res.json(await fullTick()));
 
   /* ---------- Bir martalik sozlash: baza + admin + webhook ---------- */
   app.get("/api/setup", requireCron, async (req, res) => {
@@ -148,12 +178,21 @@ export function createApp({
   const id = v => { const n = Number(v); if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, "ID noto'g'ri"); return n; };
   const send = (fn, status = 200) => async (req, res) => res.status(status).json(await fn(req));
 
-  api.get("/me", send(async req => ({ user: svc.publicUser(req.user), counts: await svc.counts(req.user), bot_username: await getBotUsername() })));
+  api.get("/me", send(async req => ({ user: svc.publicUser(req.user), counts: await svc.counts(req.user), bot_username: await getBotUsername(), erp: erp.enabled ? { url: erp.url } : null })));
 
   api.get("/users", send(() => svc.listUsers()));
   api.post("/users", send(req => svc.createUser(req.user, req.body ?? {}), 201));
   api.patch("/users/:id", send(req => svc.updateUser(req.user, id(req.params.id), req.body ?? {})));
   api.post("/users/:id/invite", send(req => svc.resetInvite(req.user, id(req.params.id))));
+  api.post("/users/:id/link-erp", send(req => svc.linkErp(req.user, id(req.params.id), id(req.body?.from_user_id))));
+
+  const adminOnly = req => { if (req.user.role !== "admin") throw new HttpError(403, "Faqat admin"); };
+  api.get("/integrations/erp/status", send(async req => { adminOnly(req); return { enabled: !!erp.enabled, url: erp.url || null, ...(await svc.erpStatus()) }; }));
+  api.post("/integrations/erp/sync", send(async req => {
+    adminOnly(req);
+    if (!erp.enabled) throw new HttpError(503, "ITLINE platformasi bilan integratsiya sozlanmagan");
+    try { return await erpSync(); } catch (e) { throw new HttpError(502, `ITLINE platformasidan ro'yxat olinmadi: ${e.message}`); }
+  }));
 
   api.get("/departments", send(() => svc.listDepartments()));
   api.get("/boards", send(() => svc.listBoards()));

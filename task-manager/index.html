@@ -248,6 +248,7 @@
     </div>
     <div class="side-foot">
       <div class="me-card" id="meCard"></div>
+      <a class="side-item" id="erpLink" style="display:none;text-decoration:none;color:inherit" href="#">🏫 ITLINE platformasi</a>
       <button class="side-item" id="themeBtn">🌙 Qorong'i rejim</button>
       <button class="side-item" id="logoutBtn">⎋ Chiqish</button>
     </div>
@@ -410,7 +411,7 @@ function logout(expired) {
 /* ---------- Yuklash ---------- */
 async function loadRefs() {
   const [me, users, boards, deps] = await Promise.all([api("GET", "/me"), api("GET", "/users"), api("GET", "/boards"), api("GET", "/departments")]);
-  S.me = me.user; S.counts = me.counts; S.botUsername = me.bot_username; S.users = users; S.boards = boards; S.departments = deps;
+  S.me = me.user; S.counts = me.counts; S.botUsername = me.bot_username; S.users = users; S.boards = boards; S.departments = deps; S.erp = me.erp;
 }
 let seq = 0;
 async function refresh() {
@@ -442,6 +443,7 @@ function renderShell() {
     <button class="side-item ${ui.page === "reports" ? "active" : ""}" data-page="reports">📊 Hisobot</button>
     <button class="side-item ${ui.page === "users" ? "active" : ""}" data-page="users">👥 Xodimlar</button>`;
   const dep = S.departments.find(d => d.id === me.department_id);
+  if (S.erp && S.erp.url) { $("#erpLink").style.display = ""; $("#erpLink").href = S.erp.url; }
   $("#meCard").innerHTML = `<span class="avatar" style="background:${esc(me.color || "#f57c00")}">${esc(initials(me.full_name))}</span>
     <div style="min-width:0"><b>${esc(me.full_name)}</b><small>${esc([me.position || ROLE[me.role], dep && dep.name].filter(Boolean).join(" · "))}</small></div>`;
   const n = S.counts.unread || 0;
@@ -874,14 +876,41 @@ async function renderUsers() {
   S.users = users;
   const isAdmin = S.me.role === "admin";
   const dep = id => (S.departments.find(d => d.id === id) || {}).name || "—";
+  const erp = isAdmin ? await api("GET", "/integrations/erp/status").catch(() => null) : null;
+  const erpUsers = users.filter(u => u.erp_linked);
+  const ls = erp && erp.last_sync;
   $("#pageArea").innerHTML = `
-    ${isAdmin ? `<div style="margin-bottom:14px"><button class="btn primary" id="addUser">+ Xodim qo'shish</button></div>` : ""}
-    <table class="rep"><thead><tr><th>Xodim</th><th>Lavozim</th><th>Bo'lim</th><th>Rol</th><th>Telegram</th>${isAdmin ? "<th></th>" : ""}</tr></thead>
+    ${isAdmin ? `<div style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" id="addUser">+ Xodim qo'shish</button>
+      ${erp && erp.enabled ? `<button class="btn" id="erpSync">🔄 ITLINE platformasidan yangilash</button>
+        <span class="count">🏫 Platforma bilan bog'langan: ${erp.linked} ta${ls ? ` · oxirgi yangilanish: ${fmtWhen(ls.at)}` : ""} · ro'yxat soatiga bir marta o'zi yangilanadi</span>`
+      : erp ? `<span class="count">🏫 ITLINE platformasi ulanmagan (ERP_API_URL, ERP_INTEGRATION_KEY, ERP_SSO_SECRET)</span>` : ""}</div>` : ""}
+    <table class="rep"><thead><tr><th>Xodim</th><th>Lavozim</th><th>Bo'lim</th><th>Rol</th><th>Telegram</th>${erp && erp.enabled ? "<th>Platforma</th>" : ""}${isAdmin ? "<th></th>" : ""}</tr></thead>
     <tbody>${users.map(u => `<tr><td>${avatar(u.id)} ${esc(u.full_name)}</td><td>${esc(u.position || "—")}</td><td>${esc(dep(u.department_id))}</td><td>${ROLE[u.role]}</td>
       <td>${u.telegram_linked ? `<span class="tag-ok">✅ ulangan</span>` : `<span class="tag-wait">⏳ ulanmagan</span>`}${u.telegram_username ? ` · @${esc(u.telegram_username)}` : ""}</td>
+      ${erp && erp.enabled ? `<td>${u.erp_linked ? `<span class="tag-ok">🏫 bog'langan</span>` : erpUsers.length ? `<button class="btn" data-merge="${u.id}" title="Platformadagi yozuv bilan birlashtirish">🏫 Bog'lash</button>` : "—"}</td>` : ""}
       ${isAdmin ? `<td>${u.telegram_linked ? "" : `<button class="btn" data-invite="${u.id}">🔗 Taklif havolasi</button>`}</td>` : ""}</tr>`).join("")}</tbody></table>
     ${isAdmin ? "" : `<p class="count" style="margin-top:10px">Xodim qo'shish faqat admin uchun.</p>`}`;
   $("#addUser") && ($("#addUser").onclick = openAddUser);
+  $("#erpSync") && ($("#erpSync").onclick = async () => {
+    const r = await act(() => api("POST", "/integrations/erp/sync"));
+    if (r) { toast(`🏫 Yangilandi: ${r.created} ta yangi, ${r.linked} ta bog'landi, ${r.updated} ta o'zgardi, ${r.deactivated} ta nofaol`); S.users = await api("GET", "/users"); renderUsers(); }
+  });
+  document.querySelectorAll("[data-merge]").forEach(b => b.onclick = () => {
+    const u = users.find(x => x.id === Number(b.dataset.merge));
+    openModal(`<h3 style="margin-top:0">🏫 ${esc(u.full_name)} — platforma bilan bog'lash</h3>
+      <p class="count">Platformadan kelgan qaysi yozuv shu xodimniki? Uning vazifalari va tarixi ${esc(u.full_name)}ga o'tadi, ortiqcha yozuv o'chadi. Shundan keyin platformadan kirganda shu akkaunt ochiladi (Telegram ulanishi saqlanadi).</p>
+      <select id="mergeFrom" style="width:100%;padding:8px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--text)">
+        ${erpUsers.map(e => `<option value="${e.id}">${esc(e.full_name)}${e.position ? " · " + esc(e.position) : ""}</option>`).join("")}</select>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn" id="mCancel">Bekor qilish</button><button class="btn primary" id="mOk">Bog'lash</button></div>`, () => {
+      $("#mCancel").onclick = closeModal;
+      $("#mOk").onclick = async () => {
+        const from = Number($("#mergeFrom").value), name = (erpUsers.find(e => e.id === from) || {}).full_name;
+        if (!confirm(`«${name}» yozuvi «${u.full_name}» bilan birlashtirilsinmi? Buni ortga qaytarib bo'lmaydi.`)) return;
+        const r = await act(() => api("POST", `/users/${u.id}/link-erp`, { from_user_id: from }), "🏫 Bog'landi");
+        if (r) { closeModal(); S.users = await api("GET", "/users"); renderUsers(); }
+      };
+    });
+  });
   document.querySelectorAll("[data-invite]").forEach(b => b.onclick = async () => {
     const u = users.find(x => x.id === Number(b.dataset.invite));
     const r = await act(() => api("POST", `/users/${u.id}/invite`));
@@ -989,6 +1018,13 @@ async function start() {
 }
 (async () => {
   document.body.classList.toggle("dark", ui.dark);
+  // ITLINE platformasidan kelgan bir martalik kalit: /#erp=<token>
+  const erpTok = /(?:^#|&)erp=([^&]+)/.exec(location.hash);
+  if (erpTok) {
+    history.replaceState(null, "", location.pathname + location.search); // kalit manzil satrida va tarixda qolmasin
+    try { const r = await api("POST", "/auth/erp", { token: decodeURIComponent(erpTok[1]) }); TOKEN = r.token; localStorage.setItem(TOKEN_KEY, TOKEN); }
+    catch (e) { if (!TOKEN) { showLogin(e.message); return; } toast("⚠ " + e.message, "err"); }
+  }
   const dev = new URLSearchParams(location.search).get("dev");
   if (dev) {
     try { const r = await api("POST", "/auth/dev", { user_id: Number(dev) }); TOKEN = r.token; localStorage.setItem(TOKEN_KEY, TOKEN); }

@@ -126,6 +126,12 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 `;
 }
 
+// Mavjud bazalarga keyin qo'shilgan ustunlar (CREATE TABLE IF NOT EXISTS ularni qo'shmaydi)
+const COLUMNS = [
+  ["users", "erp_id", "INT"], // ITLINE platformasidagi foydalanuvchi ID'si (integratsiya)
+];
+const AFTER = `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_erp ON users (erp_id);`;
+
 /** Sozlamalarga qarab bazani ochadi va jadvallarni yaratadi */
 export async function openDb({ url = null, file = ":memory:" } = {}) {
   return url ? openPostgres(url) : openSqlite(file);
@@ -138,6 +144,10 @@ async function openSqlite(file) {
   raw.exec("PRAGMA foreign_keys = ON;");
   if (file !== ":memory:") raw.exec("PRAGMA journal_mode = WAL;");
   raw.exec(schema("sqlite"));
+  for (const [table, col, type] of COLUMNS) {
+    if (!raw.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === col)) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type === "INT" ? "INTEGER" : type}`);
+  }
+  raw.exec(AFTER);
   const plain = r => (r ? { ...r } : r);
   return {
     dialect: "sqlite",
@@ -175,6 +185,8 @@ async function openPostgres(url) {
   try {
     await c.query("SELECT pg_advisory_lock(727001)");
     await c.query(schema("pg"));
+    for (const [table, col, type] of COLUMNS) await c.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${col} ${type === "INT" ? "BIGINT" : type}`);
+    await c.query(AFTER);
   } finally {
     await c.query("SELECT pg_advisory_unlock(727001)").catch(() => {});
     c.release();

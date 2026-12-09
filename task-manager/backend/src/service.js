@@ -49,6 +49,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
   const publicUser = u => u && ({
     id: u.id, full_name: u.full_name, position: u.position, role: u.role, department_id: u.department_id,
     telegram_username: u.telegram_username, color: u.color, active: !!u.active, telegram_linked: !!u.telegram_id,
+    erp_linked: u.erp_id != null,
   });
   const listUsers = async () => (await q("SELECT * FROM users WHERE active = 1 ORDER BY full_name")).map(publicUser);
   const cleanUsername = v => (v ? String(v).replace(/^@/, "").trim() || null : null);
@@ -595,14 +596,16 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     return sent;
   }
 
-  /** Avtomatik tekshiruv navbati: oxirgisidan minGap o'tgan bo'lsa true (bir vaqtda faqat bitta chaqiruv yutadi) */
-  async function claimTick(minGap = MIN) {
+  /** Navbat: `key` bo'yicha oxirgi ishga tushishdan minGap o'tgan bo'lsa true (bir vaqtda faqat bitta chaqiruv yutadi) */
+  async function claimInterval(key, minGap) {
     const ts = Math.trunc(now());
     const { changes } = await run(
-      "INSERT INTO meta (key, value) VALUES ('last_tick', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE CAST(meta.value AS BIGINT) <= ?",
-      String(ts), ts - minGap);
+      "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE CAST(meta.value AS BIGINT) <= ?",
+      key, String(ts), ts - minGap);
     return changes === 1;
   }
+  /** Avtomatik tekshiruv navbati (daqiqasiga bir martadan ko'p emas) */
+  const claimTick = (minGap = MIN) => claimInterval("last_tick", minGap);
 
   /** Rejalashtiruvchi bir qadami: eslatmalar, kechikishlar va (kuniga bir marta) ertalabki hisobot */
   async function tick({ digestHour = 8 } = {}) {
@@ -689,6 +692,104 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     return user && user.active ? { status: "ok", user } : { status: "expired" };
   }
 
+  /* ---------------- ITLINE platformasi (ERP) bilan integratsiya ---------------- */
+  // Rollar: Direktor va tizim administratori — admin; o'quv bo'limi rahbari — bo'lim rahbari; qolganlar — xodim.
+  // Rol va bo'lim faqat xodim birinchi marta qo'shilganda beriladi: keyin vazifalar tizimida qo'lda o'zgartirilishi mumkin.
+  const ERP_ROLES = { super_admin: "admin", sysadmin: "admin", academic_head: "manager" };
+  const erpDeptName = u => ["teacher", "academic_head"].includes(u.role) || u.department === "teachers" ? "O'quv bo'limi" : "Administratsiya";
+
+  async function departmentByName(depName) {
+    const d = await one("SELECT id FROM departments WHERE lower(name) = lower(?) ORDER BY id LIMIT 1", depName);
+    if (d) return d.id;
+    const id = await insert("INSERT INTO departments (name) VALUES (?)", depName);
+    await insert("INSERT INTO boards (name, department_id, created_at) VALUES (?,?,?)", depName, id, now());
+    return id;
+  }
+
+  /** Platformadan kelgan xodimlar ro'yxatini qo'llash. Qaytaradi: { created, updated, linked, deactivated } */
+  async function syncErpRoster(roster) {
+    const res = { created: 0, updated: 0, linked: 0, deactivated: 0 };
+    const seen = new Set();
+    for (const u of roster?.users ?? []) {
+      const erpId = Number(u?.id);
+      const fullName = typeof u?.full_name === "string" ? u.full_name.trim().slice(0, 120) : "";
+      if (!Number.isInteger(erpId) || erpId <= 0 || fullName.length < 2) continue;
+      seen.add(erpId);
+      const active = u.active !== false;
+      const position = typeof u.position === "string" && u.position.trim() ? u.position.trim().slice(0, 120) : null;
+      let row = await one("SELECT * FROM users WHERE erp_id = ?", erpId);
+      if (!row) {
+        // Birinchi sinxronlash: vazifalar tizimida oldindan qo'shilgan xodim — ism-familiyasi aynan bir xil va yagona bo'lsa bog'lanadi
+        const same = await q("SELECT * FROM users WHERE erp_id IS NULL AND lower(full_name) = lower(?)", fullName);
+        if (same.length === 1) {
+          row = same[0];
+          await run("UPDATE users SET erp_id = ? WHERE id = ?", erpId, row.id);
+          res.linked++;
+        }
+      }
+      if (row) {
+        const f = {};
+        if (row.full_name !== fullName) f.full_name = fullName;
+        if (position && row.position !== position) f.position = position;
+        if (!!row.active !== active) { f.active = active ? 1 : 0; if (!active) res.deactivated++; }
+        if (Object.keys(f).length) { await setFields("users", row.id, f); res.updated++; }
+        continue;
+      }
+      if (!active) continue;
+      const n = await count("SELECT COUNT(*) AS n FROM users");
+      await insert(`INSERT INTO users (full_name, position, role, department_id, invite_code, color, erp_id, created_at) VALUES (?,?,?,?,?,?,?,?)`,
+        fullName, position, ERP_ROLES[u.role] ?? "staff", await departmentByName(erpDeptName(u)),
+        randomBytes(4).toString("hex"), COLORS[n % COLORS.length], erpId, now());
+      res.created++;
+    }
+    // Platformada o'chirilgan (ro'yxatda yo'q) xodimlar nofaol qilinadi; vazifalari va tarixi saqlanadi
+    if (roster?.users?.length) {
+      for (const r of await q("SELECT id, erp_id FROM users WHERE erp_id IS NOT NULL AND active = 1")) {
+        if (!seen.has(Number(r.erp_id))) { await run("UPDATE users SET active = 0 WHERE id = ?", r.id); res.deactivated++; }
+      }
+    }
+    await run("INSERT INTO meta (key, value) VALUES ('erp_last_sync', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", JSON.stringify({ at: now(), ...res }));
+    return res;
+  }
+
+  const userByErp = erpId => one("SELECT * FROM users WHERE erp_id = ? AND active = 1", Number(erpId));
+
+  /** Parolsiz kirish kaliti bir martagina ishlaydi */
+  async function claimErpJti(jti, expSec) {
+    for (const r of await q("SELECT key, value FROM meta WHERE key LIKE 'erp_jti:%'")) if (Number(r.value) < now()) await run("DELETE FROM meta WHERE key = ?", r.key);
+    const { changes } = await run("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING", `erp_jti:${String(jti).slice(0, 80)}`, String(expSec * 1000 + 5 * MIN));
+    return changes === 1;
+  }
+
+  async function erpStatus() {
+    const r = await one("SELECT value FROM meta WHERE key = 'erp_last_sync'");
+    let last = null; try { last = r ? JSON.parse(r.value) : null; } catch { /* eski yozuv */ }
+    return { last_sync: last, linked: await count("SELECT COUNT(*) AS n FROM users WHERE erp_id IS NOT NULL AND active = 1") };
+  }
+
+  /**
+   * Vazifalar tizimida avvaldan bor xodimni (Telegram'i ulangan, vazifalari bor) platformadan kelgan yozuv bilan birlashtirish.
+   * Platforma yozuvidagi vazifalar va tarix shu xodimga o'tadi, platforma yozuvi esa nofaol bo'ladi.
+   */
+  async function linkErp(actor, id, fromId) {
+    if (actor.role !== "admin") throw forbidden("Faqat admin");
+    const target = await getUser(id), src = await getUser(fromId);
+    if (!target || !src) throw notFound("Xodim topilmadi");
+    if (target.erp_id != null) throw bad("Bu xodim allaqachon ITLINE platformasiga bog'langan");
+    if (src.erp_id == null || src.id === target.id) throw bad("Platformadan kelgan xodimni tanlang");
+    await db.transaction(async () => {
+      const erpId = src.erp_id;
+      await run("UPDATE users SET erp_id = NULL, active = 0 WHERE id = ?", src.id);
+      await run("UPDATE users SET erp_id = ?, active = 1 WHERE id = ?", erpId, target.id);
+      for (const [table, col] of [["tasks", "assignee_id"], ["tasks", "creator_id"], ["comments", "user_id"], ["activity_log", "user_id"], ["notifications", "user_id"]])
+        await run(`UPDATE ${table} SET ${col} = ? WHERE ${col} = ?`, target.id, src.id);
+      // Taymer: bir xodimda bitta yoqiq taymer qoidasi buzilmasin
+      await run("UPDATE time_entries SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL", now(), src.id);
+      await run("UPDATE time_entries SET user_id = ? WHERE user_id = ?", target.id, src.id);
+    });
+    return publicUser(await getUser(target.id));
+  }
+
   /* ---------------- Boshlang'ich sozlash ---------------- */
   /** Bo'sh bazaga: filial, bo'limlar, doskalar va bitta admin (Direktor). Taklif kodini qaytaradi. */
   async function bootstrap({ adminName = "Direktor" } = {}) {
@@ -732,7 +833,8 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     // notifications
     listNotifications, markNotificationsRead,
     // jobs
-    runOverdue, runReminders, dailyDigest, tick, claimTick, summary, bootstrap,
+    runOverdue, runReminders, dailyDigest, tick, claimTick, claimInterval, summary, bootstrap,
+    syncErpRoster, userByErp, claimErpJti, erpStatus, linkErp,
     createLogin, loginStatus, approveLogin, claimLogin,
     now,
   };

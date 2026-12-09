@@ -3,23 +3,29 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>IT-Line Vazifalar — Telegram Mini App</title>
+<title>IT-Line Vazifalar — Telegram Mini App (prototip)</title>
+<meta name="theme-color" content="#2f2d2b" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -6 76 76'%3E%3Crect x='-6' y='-6' width='76' height='76' rx='14' fill='%232f2d2b'/%3E%3Cg fill='none' stroke='%23f2b233' stroke-width='6' stroke-linejoin='round'%3E%3Cpath d='M38 7 H10 A6 6 0 0 0 4 13 V54 A6 6 0 0 0 10 60 H54 A6 6 0 0 0 60 54 V33'/%3E%3Cpath d='M24.5 39.5 L57.5 6.5'/%3E%3Cpath d='M42 3.5 H56.5 A4 4 0 0 1 60.5 7.5 V22'/%3E%3C/g%3E%3C/svg%3E" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
 <!-- Telegram ichida ochilganda mavzu, tugmalar va tebranishni beradi; oddiy brauzerda bo'lmasa ham ishlaydi -->
 <script src="https://telegram.org/js/telegram-web-app.js" onerror="void 0"></script>
 <style>
   :root {
-    --bg: #0f1623; --surface: #1b2230; --surface2: #222a3a; --line: #2b3446;
-    --text: #eef1f7; --muted: #8b94a8; --accent: #4f7cff; --accent-soft: #24345f;
-    --ok: #2dd4bf; --ok-bg: #0f3a33;
-    --high: #ff5c5c; --mid: #ffb020; --low: #3ecf8e; --none: #7d869b;
+    /* ITLINE School ranglari: ko'mir-qora + oltin. Telegram qorong'i mavzusida — ko'mir fon. */
+    --bg: #1f1d1b; --surface: #2a2826; --surface2: #33302d; --line: #403c38;
+    --text: #f1ede6; --muted: #a39d93; --accent: #f2b233; --accent-soft: #3d321c; --accent-text: #f5c159; --on-accent: #2b2926;
+    --ok: #6fcf9f; --ok-bg: #1f3329;
+    --high: #ef7b6f; --mid: #e9a93e; --low: #4fbf87; --none: #8f897f;
+    --charcoal: #2f2d2b;
   }
   body.light {
-    --bg: #f1f3f7; --surface: #ffffff; --surface2: #f4f6fa; --line: #e3e7ef;
-    --text: #151a26; --muted: #6a7389; --accent-soft: #e4ebff; --ok-bg: #dcfaf3;
+    --bg: #f7f5f0; --surface: #ffffff; --surface2: #f4f1ea; --line: #e8e3d8;
+    --text: #2b2926; --muted: #6f6a62; --accent-soft: #fcf1d6; --accent-text: #8a5f06; --ok: #2e7d57; --ok-bg: #e6f4ec;
+    --high: #cf5b4f; --mid: #d9952b; --low: #3d9a6c; --none: #a8a29a;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; }
-  body { background: #05070c; font-family: -apple-system, "SF Pro Text", Roboto, Inter, system-ui, sans-serif; color: var(--text); font-size: 15px; }
+  body { background: #171615; font-family: Inter, -apple-system, "SF Pro Text", Roboto, system-ui, sans-serif; color: var(--text); font-size: 15px; }
   button, input, textarea, select { font: inherit; color: inherit; }
   button { cursor: pointer; border: 0; background: none; }
 
@@ -44,18 +50,18 @@
   .tabs::-webkit-scrollbar { display: none; }
   .tab { flex: none; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 15px; display: flex; gap: 6px; align-items: center; }
   .tab .n { font-size: 12px; background: var(--surface2); border-radius: 6px; padding: 0 5px; color: var(--muted); }
-  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .tab.active .n { background: rgba(255,255,255,.2); color: #fff; }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .tab.active .n { background: rgba(43,41,38,.15); color: var(--on-accent); }
   .tab.late .n { color: var(--high); }
 
   .searchrow { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 6px 6px 6px 14px; }
   .searchrow input { flex: 1; border: 0; outline: none; background: none; min-width: 0; }
   .searchrow .ibtn { width: 40px; height: 40px; border-radius: 50%; }
-  .searchrow .ibtn.on { background: var(--accent-soft); color: var(--accent); }
+  .searchrow .ibtn.on { background: var(--accent-soft); color: var(--accent-text); }
   .filters { display: none; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .filters.show { display: flex; }
   .fchip { padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; }
-  .fchip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .fchip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
 
   .group { padding: 4px 14px; }
   .ghead { display: flex; align-items: center; gap: 8px; padding: 14px 4px 8px; font-weight: 800; letter-spacing: .04em; font-size: 15px; user-select: none; cursor: pointer; }
@@ -75,14 +81,14 @@
   .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 13px; color: var(--muted); }
   .pill { padding: 2px 8px; border-radius: 8px; background: var(--surface2); font-size: 12px; }
   .pill.late { color: var(--high); background: color-mix(in srgb, var(--high) 15%, transparent); font-weight: 600; }
-  .pill.today { color: var(--accent); background: var(--accent-soft); }
+  .pill.today { color: var(--accent-text); background: var(--accent-soft); }
   .more { color: var(--muted); font-size: 20px; line-height: 1; padding-top: 2px; }
   .empty { text-align: center; color: var(--muted); padding: 50px 30px; }
   .empty .big { font-size: 44px; }
 
   .fab-row { position: absolute; right: 16px; bottom: 22px; display: flex; gap: 14px; z-index: 6; }
   .fab { width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; }
-  .fab.main { background: var(--accent); color: #fff; box-shadow: 0 10px 30px rgba(79,124,255,.45); }
+  .fab.main { background: var(--accent); color: var(--on-accent); box-shadow: 0 10px 30px rgba(242,178,51,.4); }
   .fab.mic { background: var(--surface); border: 1px solid var(--accent); font-size: 24px; }
   .fab.mic.rec { background: var(--high); border-color: var(--high); animation: pulse 1s infinite; }
   @keyframes pulse { 50% { transform: scale(1.08); } }
@@ -109,7 +115,7 @@
   .lbl { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
   .chip { padding: 9px 14px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--line); font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
-  .chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
   .chip.p-high.on { border-color: var(--high); color: var(--high); background: color-mix(in srgb, var(--high) 14%, transparent); }
   .chip.p-mid.on { border-color: var(--mid); color: var(--mid); background: color-mix(in srgb, var(--mid) 14%, transparent); }
   .chip.p-low.on { border-color: var(--low); color: var(--low); background: color-mix(in srgb, var(--low) 14%, transparent); }
@@ -117,11 +123,11 @@
   .seg { display: flex; background: var(--surface2); border-radius: 12px; padding: 3px; }
   .seg button { flex: 1; padding: 8px; border-radius: 9px; color: var(--muted); }
   .seg button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
-  .big-btn { width: 100%; padding: 15px; border-radius: 14px; background: var(--accent); color: #fff; font-weight: 700; font-size: 16px; }
+  .big-btn { width: 100%; padding: 15px; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 16px; }
   .big-btn.ghost { background: var(--surface2); color: var(--text); }
   .status-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .status-steps button { padding: 10px 4px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--line); font-size: 12.5px; }
-  .status-steps button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  .status-steps button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
   .ci { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .ci.on span { text-decoration: line-through; color: var(--muted); }
   .ci input { width: 20px; height: 20px; accent-color: var(--low); }
@@ -129,18 +135,22 @@
   .cm { background: var(--surface2); border-radius: 14px; padding: 10px 12px; margin-top: 8px; font-size: 14px; }
   .cm b { font-size: 12.5px; } .cm small { color: var(--muted); margin-left: 6px; }
   .add-line { display: flex; gap: 8px; } .add-line .inp { padding: 10px 12px; }
-  .add-line button { padding: 0 14px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  .add-line button { padding: 0 14px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
   .parsed { font-size: 13px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; min-height: 18px; }
-  .parsed .pill { color: var(--accent); background: var(--accent-soft); }
+  .parsed .pill { color: var(--accent-text); background: var(--accent-soft); }
 
   /* Bot xabarlari (bildirishnomalar) */
   .bot-msg { background: var(--surface2); border-radius: 16px 16px 16px 4px; padding: 12px 14px; font-size: 14.5px; line-height: 1.4; max-width: 92%; }
   .bot-msg small { display: block; color: var(--muted); font-size: 11px; margin-top: 6px; text-align: right; }
   .bot-kb { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; max-width: 92%; }
-  .bot-kb button { background: var(--accent-soft); color: var(--accent); border-radius: 10px; padding: 9px; font-size: 13.5px; font-weight: 600; }
+  .bot-kb button { background: var(--accent-soft); color: var(--accent-text); border-radius: 10px; padding: 9px; font-size: 13.5px; font-weight: 600; }
   .bot-kb button:disabled { opacity: .45; }
   .menu-item { display: flex; align-items: center; gap: 12px; padding: 14px 4px; border-bottom: 1px solid var(--line); width: 100%; text-align: left; font-size: 15px; }
   .menu-item.danger { color: var(--high); }
+  .brandrow { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 10px; color: var(--text); }
+  .brandrow small { color: var(--muted); font-size: 12px; }
+  .ci input { accent-color: var(--accent); }
+  .tgbar { background: #2f2d2b; }
 </style>
 </head>
 <body>
@@ -149,6 +159,7 @@
 
   <div class="scroll" id="scroll">
     <div class="head">
+      <div class="brandrow"><span id="brandLogo"></span><small id="todayLbl"></small></div>
       <div class="profile">
         <div class="who" id="wsBtn">
           <div class="ava" id="meAva"></div>
@@ -285,8 +296,20 @@ function filtered(tab = ui.tab) {
     : (a, b) => (a.due || 9e15) - (b.due || 9e15) || PRIO[a.prio].rank - PRIO[b.prio].rank);
 }
 
+function logoSvg({ height = 28, onDark = true, markOnly = false } = {}) {
+  const text = "currentColor"; // mavzu almashganda ham to'g'ri rang (qorong'ida oq, yorug'da ko'mir)
+  const paths = ["M38 7 H10 A6 6 0 0 0 4 13 V54 A6 6 0 0 0 10 60 H54 A6 6 0 0 0 60 54 V33", "M24.5 39.5 L57.5 6.5", "M42 3.5 H56.5 A4 4 0 0 1 60.5 7.5 V22"];
+  return `<svg height="${height}" viewBox="${markOnly ? "-2 -2 68 68" : "-2 -2 240 68"}" role="img" aria-label="ITLINE School" style="display:block">
+    <g fill="none" stroke="#f2b233" stroke-width="6" stroke-linejoin="round">${paths.map(d => `<path d="${d}"/>`).join("")}</g>
+    ${markOnly ? "" : `<text x="76" y="41" fill="${text}" font-family="'JetBrains Mono', Consolas, monospace" font-weight="700" font-size="34" letter-spacing="1">ITLINE</text>
+    <text x="110" y="58" fill="${text}" font-family="'JetBrains Mono', Consolas, monospace" font-weight="500" font-size="11" letter-spacing="6">SCHOOL</text>`}</svg>`;
+}
+const WEEKDAYS_UZ = ["Yakshanba", "Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba"];
+
 function render() {
-  $("#meAva").outerHTML = `<div class="ava" id="meAva" style="background:var(--accent-soft);color:var(--accent)">${USERS[ME].short}</div>`;
+  $("#meAva").outerHTML = `<div class="ava" id="meAva" style="background:var(--accent);color:var(--on-accent)">${USERS[ME].short}</div>`;
+  $("#brandLogo").innerHTML = logoSvg({ height: 26 });
+  { const d = new Date(); $("#todayLbl").textContent = `${WEEKDAYS_UZ[d.getDay()]}, ${d.getDate()}-${["yanvar","fevral","mart","aprel","may","iyun","iyul","avgust","sentabr","oktabr","noyabr","dekabr"][d.getMonth()]}`; }
   $("#meName").textContent = USERS[ME].tg;
   $("#wsName").textContent = WORKSPACES.find(w => w.id === ui.ws).name;
   const tabs = [["active", "Faol"], ["mine", "Mening"], ["today", "Bugun"], ["late", "Kechikkan"], ["done", "Bajarilgan"]];
@@ -450,7 +473,7 @@ function openNew(prefill = "") {
         .filter(Boolean).map(x => `<span class="pill">${esc(x)}</span>`).join("");
     };
     $("#nTitle").oninput = showParsed; showParsed();
-    $("#nTitle").onkeydown = e => e.key === "Enter" && $("#nSave").click();
+    $("#nTitle").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) $("#nSave").click(); };
     const re = () => { keep(); $("#sbody").innerHTML = html(); bind(); };
     document.querySelectorAll("[data-np]").forEach(b => b.onclick = () => { d.prio = b.dataset.np; haptic(); re(); });
     document.querySelectorAll("[data-na]").forEach(b => b.onclick = () => { d.assignee = b.dataset.na; haptic(); re(); });
@@ -574,9 +597,9 @@ function openTask(id, focusDate) {
       re();
     });
     const addCi = () => { const v = $("#ciIn").value.trim(); if (v) { t.checklist.push({ id: uid(), text: v, done: false }); re(); $("#ciIn").focus(); } };
-    $("#ciAdd").onclick = addCi; $("#ciIn").onkeydown = e => e.key === "Enter" && addCi();
+    $("#ciAdd").onclick = addCi; $("#ciIn").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addCi(); };
     const addCm = () => { const v = $("#cmIn").value.trim(); if (v) { t.comments.push({ user: ME, text: v, at: Date.now() }); log(t, "Izoh qo'shildi"); re(); } };
-    $("#cmAdd").onclick = addCm; $("#cmIn").onkeydown = e => e.key === "Enter" && addCm();
+    $("#cmAdd").onclick = addCm; $("#cmIn").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addCm(); };
   };
   openSheet(html(), bind);
   if (focusDate) setTimeout(() => $("#dateBox") && $("#dateBox").scrollIntoView({ behavior: "smooth", block: "center" }), 250);

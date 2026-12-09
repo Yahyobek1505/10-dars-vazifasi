@@ -4,22 +4,28 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <title>IT-Line Vazifalar</title>
+<meta name="theme-color" content="#2f2d2b" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -6 76 76'%3E%3Crect x='-6' y='-6' width='76' height='76' rx='14' fill='%232f2d2b'/%3E%3Cg fill='none' stroke='%23f2b233' stroke-width='6' stroke-linejoin='round'%3E%3Cpath d='M38 7 H10 A6 6 0 0 0 4 13 V54 A6 6 0 0 0 10 60 H54 A6 6 0 0 0 60 54 V33'/%3E%3Cpath d='M24.5 39.5 L57.5 6.5'/%3E%3Cpath d='M42 3.5 H56.5 A4 4 0 0 1 60.5 7.5 V22'/%3E%3C/g%3E%3C/svg%3E" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
 <!-- Telegram Mini App SDK: kirish (initData), mavzu, tugmalar, tebranish -->
 <script src="https://telegram.org/js/telegram-web-app.js" onerror="void 0"></script>
 <style>
   :root {
-    --bg: #0f1623; --surface: #1b2230; --surface2: #222a3a; --line: #2b3446;
-    --text: #eef1f7; --muted: #8b94a8; --accent: #4f7cff; --accent-soft: #24345f;
-    --ok: #2dd4bf; --ok-bg: #0f3a33;
-    --high: #ff5c5c; --mid: #ffb020; --low: #3ecf8e; --none: #7d869b;
+    /* ITLINE School ranglari: ko'mir-qora + oltin. Telegram qorong'i mavzusida — ko'mir fon. */
+    --bg: #1f1d1b; --surface: #2a2826; --surface2: #33302d; --line: #403c38;
+    --text: #f1ede6; --muted: #a39d93; --accent: #f2b233; --accent-soft: #3d321c; --accent-text: #f5c159; --on-accent: #2b2926;
+    --ok: #6fcf9f; --ok-bg: #1f3329;
+    --high: #ef7b6f; --mid: #e9a93e; --low: #4fbf87; --none: #8f897f;
+    --charcoal: #2f2d2b;
   }
   body.light {
-    --bg: #f1f3f7; --surface: #ffffff; --surface2: #f4f6fa; --line: #e3e7ef;
-    --text: #151a26; --muted: #6a7389; --accent-soft: #e4ebff; --ok-bg: #dcfaf3;
+    --bg: #f7f5f0; --surface: #ffffff; --surface2: #f4f1ea; --line: #e8e3d8;
+    --text: #2b2926; --muted: #6f6a62; --accent-soft: #fcf1d6; --accent-text: #8a5f06; --ok: #2e7d57; --ok-bg: #e6f4ec;
+    --high: #cf5b4f; --mid: #d9952b; --low: #3d9a6c; --none: #a8a29a;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; }
-  body { background: #05070c; font-family: -apple-system, "SF Pro Text", Roboto, Inter, system-ui, sans-serif; color: var(--text); font-size: 15px; }
+  body { background: #141312; font-family: Inter, -apple-system, "SF Pro Text", Roboto, system-ui, sans-serif; color: var(--text); font-size: 15px; }
   button, input, textarea, select { font: inherit; color: inherit; }
   button { cursor: pointer; border: 0; background: none; }
 
@@ -45,18 +51,18 @@
   .tabs::-webkit-scrollbar { display: none; }
   .tab { flex: none; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 15px; display: flex; gap: 6px; align-items: center; }
   .tab .n { font-size: 12px; background: var(--surface2); border-radius: 6px; padding: 0 5px; color: var(--muted); }
-  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .tab.active .n { background: rgba(255,255,255,.2); color: #fff; }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .tab.active .n { background: rgba(43,41,38,.15); color: var(--on-accent); }
   .tab.late .n { color: var(--high); }
 
   .searchrow { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 6px 6px 6px 14px; }
   .searchrow input { flex: 1; border: 0; outline: none; background: none; min-width: 0; }
   .searchrow .ibtn { width: 40px; height: 40px; border-radius: 50%; }
-  .searchrow .ibtn.on { background: var(--accent-soft); color: var(--accent); }
+  .searchrow .ibtn.on { background: var(--accent-soft); color: var(--accent-text); }
   .filters { display: none; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
   .filters.show { display: flex; }
   .fchip { padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; }
-  .fchip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .fchip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
 
   .group { padding: 4px 14px; }
   .ghead { display: flex; align-items: center; gap: 8px; padding: 14px 4px 8px; font-weight: 800; letter-spacing: .04em; font-size: 15px; user-select: none; cursor: pointer; }
@@ -76,14 +82,14 @@
   .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 13px; color: var(--muted); }
   .pill { padding: 2px 8px; border-radius: 8px; background: var(--surface2); font-size: 12px; }
   .pill.late { color: var(--high); background: color-mix(in srgb, var(--high) 15%, transparent); font-weight: 600; }
-  .pill.today { color: var(--accent); background: var(--accent-soft); }
+  .pill.today { color: var(--accent-text); background: var(--accent-soft); }
   .more { color: var(--muted); font-size: 20px; line-height: 1; padding-top: 2px; }
   .empty { text-align: center; color: var(--muted); padding: 50px 30px; }
   .empty .big { font-size: 44px; }
 
   .fab-row { position: absolute; right: 16px; bottom: 22px; display: flex; gap: 14px; z-index: 6; }
   .fab { width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; }
-  .fab.main { background: var(--accent); color: #fff; box-shadow: 0 10px 30px rgba(79,124,255,.45); }
+  .fab.main { background: var(--accent); color: var(--on-accent); box-shadow: 0 10px 30px rgba(242,178,51,.4); }
   .fab.mic { background: var(--surface); border: 1px solid var(--accent); font-size: 24px; }
   .fab.mic.rec { background: var(--high); border-color: var(--high); animation: pulse 1s infinite; }
   @keyframes pulse { 50% { transform: scale(1.08); } }
@@ -99,15 +105,15 @@
   /* Taymer */
   .tbar { position: absolute; left: 14px; right: 14px; bottom: 98px; z-index: 6; display: none; align-items: center; gap: 10px; background: var(--surface); border: 1.5px solid var(--accent); border-radius: 18px; padding: 10px 10px 10px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.35); cursor: pointer; }
   .tbar.show { display: flex; animation: up .2s ease; }
-  .tbar .tt { flex: 1; min-width: 0; } .tbar .tt b { display: block; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .tbar .tt { flex: 1; min-width: 0; } .tbar .tt b { display: block; font-variant-numeric: tabular-nums; color: var(--accent-text); }
   .tbar .tt span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tbar button { width: 38px; height: 38px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: 16px; flex: none; }
-  .pill.run { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .tbar button { width: 38px; height: 38px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); font-size: 16px; flex: none; }
+  .pill.run { color: var(--accent-text); background: var(--accent-soft); font-weight: 600; }
   .pill.over { color: var(--high); background: color-mix(in srgb, var(--high) 15%, transparent); }
   .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 4px; animation: blink 1.2s infinite; }
   @keyframes blink { 50% { opacity: .25; } }
   .timer-box { display: flex; align-items: center; gap: 12px; }
-  .timer-btn { flex: none; padding: 12px 16px; border-radius: 14px; font-weight: 700; background: var(--accent); color: #fff; }
+  .timer-btn { flex: none; padding: 12px 16px; border-radius: 14px; font-weight: 700; background: var(--accent); color: var(--on-accent); }
   .timer-btn.stop { background: color-mix(in srgb, var(--high) 18%, transparent); color: var(--high); }
   .timer-box .big { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .timer-box small { display: block; color: var(--muted); font-size: 12px; }
@@ -127,7 +133,7 @@
   .lbl { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
   .chip { padding: 9px 14px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--line); font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
-  .chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
   .chip.p-high.on { border-color: var(--high); color: var(--high); background: color-mix(in srgb, var(--high) 14%, transparent); }
   .chip.p-mid.on { border-color: var(--mid); color: var(--mid); background: color-mix(in srgb, var(--mid) 14%, transparent); }
   .chip.p-low.on { border-color: var(--low); color: var(--low); background: color-mix(in srgb, var(--low) 14%, transparent); }
@@ -135,11 +141,11 @@
   .seg { display: flex; background: var(--surface2); border-radius: 12px; padding: 3px; }
   .seg button { flex: 1; padding: 8px; border-radius: 9px; color: var(--muted); }
   .seg button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
-  .big-btn { width: 100%; padding: 15px; border-radius: 14px; background: var(--accent); color: #fff; font-weight: 700; font-size: 16px; }
+  .big-btn { width: 100%; padding: 15px; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 16px; }
   .big-btn.ghost { background: var(--surface2); color: var(--text); }
   .status-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .status-steps button { padding: 10px 4px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--line); font-size: 12.5px; }
-  .status-steps button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  .status-steps button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
   .ci { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .ci.on span { text-decoration: line-through; color: var(--muted); }
   .ci input { width: 20px; height: 20px; accent-color: var(--low); }
@@ -147,15 +153,15 @@
   .cm { background: var(--surface2); border-radius: 14px; padding: 10px 12px; margin-top: 8px; font-size: 14px; }
   .cm b { font-size: 12.5px; } .cm small { color: var(--muted); margin-left: 6px; }
   .add-line { display: flex; gap: 8px; } .add-line .inp { padding: 10px 12px; }
-  .add-line button { padding: 0 14px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  .add-line button { padding: 0 14px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
   .parsed { font-size: 13px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; min-height: 18px; }
-  .parsed .pill { color: var(--accent); background: var(--accent-soft); }
+  .parsed .pill { color: var(--accent-text); background: var(--accent-soft); }
 
   /* Bot xabarlari (bildirishnomalar) */
   .bot-msg { background: var(--surface2); border-radius: 16px 16px 16px 4px; padding: 12px 14px; font-size: 14.5px; line-height: 1.4; max-width: 92%; }
   .bot-msg small { display: block; color: var(--muted); font-size: 11px; margin-top: 6px; text-align: right; }
   .bot-kb { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; max-width: 92%; }
-  .bot-kb button { background: var(--accent-soft); color: var(--accent); border-radius: 10px; padding: 9px; font-size: 13.5px; font-weight: 600; }
+  .bot-kb button { background: var(--accent-soft); color: var(--accent-text); border-radius: 10px; padding: 9px; font-size: 13.5px; font-weight: 600; }
   .bot-kb button:disabled { opacity: .45; }
   .menu-item { display: flex; align-items: center; gap: 12px; padding: 14px 4px; border-bottom: 1px solid var(--line); width: 100%; text-align: left; font-size: 15px; }
   .menu-item.danger { color: var(--high); }
@@ -165,7 +171,7 @@
   .gate { flex: 1; display: grid; place-items: center; text-align: center; padding: 30px; color: var(--muted); }
   .gate .big { font-size: 54px; margin-bottom: 8px; }
   .gate b { color: var(--text); font-size: 18px; display: block; margin-bottom: 8px; }
-  .spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: rot .8s linear infinite; margin: 0 auto 14px; }
+  .spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent-text); animation: rot .8s linear infinite; margin: 0 auto 14px; }
   @keyframes rot { to { transform: rotate(360deg); } }
   .loading-bar { position: absolute; top: 0; left: 0; height: 3px; background: var(--accent); z-index: 40; width: 0; transition: width .3s, opacity .3s; opacity: 0; }
   .loading-bar.on { width: 70%; opacity: 1; }
@@ -175,20 +181,27 @@
   .user-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .user-row .info { flex: 1; min-width: 0; }
   .user-row .info small { display: block; color: var(--muted); font-size: 12px; }
-  .user-row button { font-size: 13px; color: var(--accent); background: var(--accent-soft); border-radius: 10px; padding: 7px 10px; }
+  .user-row button { font-size: 13px; color: var(--accent-text); background: var(--accent-soft); border-radius: 10px; padding: 7px 10px; }
   .linkbox { word-break: break-all; background: var(--surface2); border: 1px dashed var(--accent); border-radius: 12px; padding: 10px; font-size: 13.5px; }
   .ws { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Brend qatori (logo) */
+  .brandrow { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 10px; }
+  .brandrow small { color: var(--muted); font-size: 12px; }
+  .brandrow, .gate .logo-wrap { color: var(--text); }
+  .gate .logo-wrap { display: grid; place-items: center; margin-bottom: 18px; }
+  .ci input { accent-color: var(--accent); }
 </style>
 </head>
 <body>
 <div class="phone">
   <div class="loading-bar" id="lbar"></div>
-  <div class="tgbar"><span>✕</span><span>IT-Line Vazifalar</span><span class="sp"></span><span>⋮</span></div>
+  <div class="tgbar"><span>✕</span><span>ITLINE Vazifalar</span><span class="sp"></span><span>⋮</span></div>
 
-  <div class="gate" id="gate"><div><div class="spin"></div>Yuklanmoqda…</div></div>
+  <div class="gate" id="gate"><div><div class="logo-wrap" id="gateLogo"></div><div class="spin"></div>Yuklanmoqda…</div></div>
 
   <div class="scroll" id="scroll" style="display:none">
     <div class="head">
+      <div class="brandrow"><span id="brandLogo"></span><small id="todayLbl"></small></div>
       <div class="profile">
         <div class="who" id="meBtn">
           <div class="ava" id="meAva"></div>
@@ -266,6 +279,19 @@ const firstName = u => u.full_name.split(" ")[0];
 
 /* ---------- Yordamchilar ---------- */
 const $ = s => document.querySelector(s);
+
+/* ITLINE School logosi (platforma bilan bir xil belgi) */
+function logoSvg({ height = 28, onDark = true, markOnly = false } = {}) {
+  const text = "currentColor"; // mavzu almashganda ham to'g'ri rang (qorong'ida oq, yorug'da ko'mir)
+  const paths = ["M38 7 H10 A6 6 0 0 0 4 13 V54 A6 6 0 0 0 10 60 H54 A6 6 0 0 0 60 54 V33", "M24.5 39.5 L57.5 6.5", "M42 3.5 H56.5 A4 4 0 0 1 60.5 7.5 V22"];
+  return `<svg height="${height}" viewBox="${markOnly ? "-2 -2 68 68" : "-2 -2 240 68"}" role="img" aria-label="ITLINE School" style="display:block">
+    <g fill="none" stroke="#f2b233" stroke-width="6" stroke-linejoin="round">${paths.map(d => `<path d="${d}"/>`).join("")}</g>
+    ${markOnly ? "" : `<text x="76" y="41" fill="${text}" font-family="'JetBrains Mono', Consolas, monospace" font-weight="700" font-size="34" letter-spacing="1">ITLINE</text>
+    <text x="110" y="58" fill="${text}" font-family="'JetBrains Mono', Consolas, monospace" font-weight="500" font-size="11" letter-spacing="6">SCHOOL</text>`}</svg>`;
+}
+const WEEKDAYS_UZ = ["Yakshanba", "Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba"];
+const isLight = () => document.body.classList.contains("light");
+document.getElementById("gateLogo").innerHTML = logoSvg({ height: 34, onDark: !isLight() });
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ava = (id, sm) => { const u = userById(id); return `<span class="ava ${sm ? "sm" : ""}" style="background:${esc(u.color || "#7d869b")}">${esc(initials(u.full_name))}</span>`; };
 const flag = p => `<svg width="15" height="15" viewBox="0 0 24 24" fill="${PCOL[p]}" style="vertical-align:-2px"><path d="M5 21V4h11l-1.5 4L16 12H7v9z"/></svg>`;
@@ -314,7 +340,7 @@ async function login(silent) {
 }
 function gate(icon, title, text) {
   $("#gate").style.display = ""; $("#scroll").style.display = "none"; $("#fabs").style.display = "none";
-  $("#gate").innerHTML = `<div><div class="big">${icon}</div><b>${esc(title)}</b><div>${esc(text)}</div></div>`;
+  $("#gate").innerHTML = `<div><div class="logo-wrap">${logoSvg({ height: 34, onDark: !document.body.classList.contains("light") })}</div><div class="big">${icon}</div><b>${esc(title)}</b><div>${esc(text)}</div></div>`;
 }
 
 /* ---------- Yuklash ---------- */
@@ -340,7 +366,9 @@ async function refresh() {
 /* ---------- Ro'yxat ---------- */
 function render() {
   const me = S.me;
-  $("#meAva").outerHTML = `<div class="ava" id="meAva" style="background:var(--accent-soft);color:var(--accent)">${esc(initials(me.full_name))}</div>`;
+  $("#brandLogo").innerHTML = logoSvg({ height: 26, onDark: !isLight() });
+  { const d = new Date(Date.now() + 5 * 36e5); $("#todayLbl").textContent = `${WEEKDAYS_UZ[d.getUTCDay()]}, ${d.getUTCDate()}-${["yanvar","fevral","mart","aprel","may","iyun","iyul","avgust","sentabr","oktabr","noyabr","dekabr"][d.getUTCMonth()]}`; }
+  $("#meAva").outerHTML = `<div class="ava" id="meAva" style="background:var(--accent);color:var(--on-accent)">${esc(initials(me.full_name)).slice(0, 1)}</div>`;
   $("#meName").textContent = me.full_name;
   const dep = S.departments.find(d => d.id === me.department_id);
   $("#meSub").textContent = [me.position || ROLE[me.role], dep && dep.name].filter(Boolean).join(" · ");
@@ -710,9 +738,9 @@ async function openTask(id, focusDate) {
     });
     document.querySelectorAll("[data-cdel]").forEach(b => b.onclick = async e => { e.preventDefault(); const r = await act(() => api("DELETE", `/tasks/${id}/checklist/${b.dataset.cdel}`)); if (r) { t = r; re(); } });
     const addCi = async () => { const v = $("#ciIn").value.trim(); if (!v) return; const r = await act(() => api("POST", `/tasks/${id}/checklist`, { text: v })); if (r) { t = r; re(); $("#ciIn").focus(); } };
-    $("#ciAdd").onclick = addCi; $("#ciIn").onkeydown = e => e.key === "Enter" && addCi();
+    $("#ciAdd").onclick = addCi; $("#ciIn").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addCi(); };
     const addCm = async () => { const v = $("#cmIn").value.trim(); if (!v) return; const r = await act(() => api("POST", `/tasks/${id}/comments`, { text: v })); if (r) { t = r; re(); } };
-    $("#cmAdd").onclick = addCm; $("#cmIn").onkeydown = e => e.key === "Enter" && addCm();
+    $("#cmAdd").onclick = addCm; $("#cmIn").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addCm(); };
   };
   openSheet(html(), bind);
   if (focusDate) setTimeout(() => $("#dateBox") && $("#dateBox").scrollIntoView({ behavior: "smooth", block: "center" }), 250);
@@ -758,7 +786,7 @@ async function openBell() {
   const withKb = ["task_assigned", "reminder", "overdue"];
   openSheet(`<div class="stitle">🤖 Bildirishnomalar <button id="xS" style="color:var(--muted)">✕</button></div>
     <div style="font-size:13px;color:var(--muted);margin-top:-8px">Shu xabarlar Telegram chatiga ham yuborilgan</div>
-    ${notes.map(n => `<div><div class="bot-msg" style="${n.read ? "" : "border-left:3px solid var(--accent)"}">${esc(n.text).replace(/\n/g, "<br>")}<small>${fmtWhen(n.created_at)}</small></div>
+    ${notes.map(n => `<div><div class="bot-msg" style="${n.read ? "" : "box-shadow:inset 3px 0 0 var(--accent)"}">${esc(n.text).replace(/\n/g, "<br>")}<small>${fmtWhen(n.created_at)}</small></div>
       ${n.task_id ? `<div class="bot-kb">
         ${withKb.includes(n.kind) ? `<button data-bk="accept" data-t="${n.task_id}">👍 Qabul qildim</button><button data-bk="done" data-t="${n.task_id}">✅ Bajarildi</button><button data-bk="later" data-t="${n.task_id}">⏰ Ertaga</button>` : ""}
         <button data-bk="open" data-t="${n.task_id}">📂 Ochish</button></div>` : ""}</div>`).join("") || `<div class="empty"><div class="big">📭</div>Hozircha xabar yo'q</div>`}`, () => {
@@ -777,7 +805,7 @@ async function openBell() {
 function openSettings() {
   const me = S.me, dep = S.departments.find(d => d.id === me.department_id);
   openSheet(`<div class="stitle">⚙️ Sozlamalar <button id="xS" style="color:var(--muted)">✕</button></div>
-    <div class="user-row" style="border:0">${`<span class="ava" style="background:${esc(me.color || "#4f7cff")}">${esc(initials(me.full_name))}</span>`}
+    <div class="user-row" style="border:0">${`<span class="ava" style="background:${esc(me.color || "#f2b233")}">${esc(initials(me.full_name))}</span>`}
       <div class="info"><b>${esc(me.full_name)}</b><small>${esc([me.position, ROLE[me.role], dep && dep.name].filter(Boolean).join(" · "))}</small>
       <small>${me.telegram_username ? "@" + esc(me.telegram_username) : ""}</small></div></div>
     <div><div class="lbl">Mavzu</div><div class="seg"><button class="${ui.light ? "" : "on"}" data-th="dark">🌙 Qorong'i</button><button class="${ui.light ? "on" : ""}" data-th="light">☀️ Yorug'</button></div></div>

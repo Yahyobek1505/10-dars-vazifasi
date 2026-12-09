@@ -11,7 +11,7 @@ npm install
 cp .env.example .env        # SESSION_SECRET'ni o'zgartiring, BOT_TOKEN'ni qo'ying
 npm run seed                # namunaviy xodimlar, doskalar, vazifalar + taklif kodlari
 npm start                   # http://localhost:3000/api/health
-npm test                    # 36 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
+npm test                    # 43 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
 ```
 
 `STATIC_DIR=..` bersangiz, server sahifalarni ham beradi:
@@ -30,6 +30,7 @@ Vercel loyihasi `task-manager/` papkasidan quriladi (`task-manager/vercel.json`)
    - `SESSION_SECRET` — uzun tasodifiy satr
    - `CRON_SECRET` — uzun tasodifiy satr (cron va sozlash sahifasi kaliti)
    - `BOT_TOKEN` — @BotFather tokeni
+   - (ixtiyoriy) **Storage → Create → Blob** ("Private") → loyihaga ulang: `BLOB_STORE_ID` o'zi qo'shiladi (OIDC orqali ishlaydi) va biriktirilgan fayllar Blob'da saqlanadi. Ulanmasa, fayllar Postgres bazasining o'zida turadi (har biri 4 MB gacha).
 4. **Redeploy** qiling, so'ng bir marta oching: `https://<loyiha>.vercel.app/api/setup?key=<CRON_SECRET>`
    — baza va Direktor akkaunti yaratiladi, bot webhook'ga ulanadi, Direktor uchun Telegram havola chiqadi.
 5. Eslatmalar va kechikishlar uch yo'l bilan tekshiriladi:
@@ -51,6 +52,7 @@ Bot imkoniyatlari:
 - Oddiy matn yuborilsa, vazifa yaratiladi: `ertaga 15:00 jadval tayyorlash @Aziz !dolzarb #o'quv ~2s`
 - `/bugun`, `/mening`, `/kechikkan`, `/berganlarim`, `/taymer`, `/yordam`
 - Yangi vazifa, eslatma va kechikish xabarlari ostida tugmalar: 👍 Qabul qildim · ✅ Bajarildi · ⏰ Ertaga · ▶️ Taymer · 📂 Ochish
+- Vazifa xabariga javob (Reply) qilib rasm, hujjat, video yoki ovozli xabar yuborilsa — vazifaga biriktiriladi (izohi bilan); matn yozilsa — izoh bo'ladi
 - Vazifa bajarilganda, qabul qilinganda yoki tekshiruvga o'tganda bergan xodimga xabar
 - Har kuni ertalab (`DIGEST_HOUR`, standart 08:00) bugungi va kechikkan vazifalar ro'yxati
 
@@ -100,6 +102,9 @@ Barcha so'rovlar (kirishdan tashqari) `Authorization: Bearer <token>` talab qila
 | POST | `/api/tasks/:id/postpone` | Ertaga shu vaqtga ko'chirish |
 | POST/PATCH/DELETE | `/api/tasks/:id/checklist[/:itemId]` | Checklist qadamlari |
 | POST | `/api/tasks/:id/comments` | Izoh |
+| POST | `/api/tasks/:id/files` | Fayl biriktirish: tana — faylning o'zi (`Content-Type: application/octet-stream`), sarlavhalar `X-File-Name` (URL-kodlangan) va `X-File-Type`. 4 MB gacha, vazifaga 20 tagacha |
+| GET/DELETE | `/api/tasks/:id/files/:fileId` | Yuklab olish (`?inline=1` — rasm/PDF brauzerda ochiladi) va o'chirish (yuklagan xodim yoki vazifani bergan) |
+| POST | `/api/tasks/:id/files/:fileId/link` | Tokensiz yuklab olish havolasi, 10 daqiqa amal qiladi (Telegram Mini App uchun) |
 | GET | `/api/timer`; POST `/api/timer/stop` | Joriy taymer (yo'q bo'lsa `null`) va uni to'xtatish |
 | POST | `/api/tasks/:id/timer` | Shu vazifada taymerni boshlash |
 | POST | `/api/tasks/:id/time` | `{ minutes }`: vaqtni qo'lda qo'shish (1–1440) |
@@ -120,10 +125,12 @@ src/
   telegram.js   Bot API mijozi va xabar tugmalari
   auth.js       Telegram initData tekshiruvi, sessiya tokeni
   db.js         baza adapterlari: SQLite va PostgreSQL
+  storage.js    biriktirilgan fayllar: Vercel Blob yoki bazaning o'zi
+  erp.js        ITLINE platformasi bilan integratsiya (kalit tekshiruvi, xodimlar ro'yxati)
   tz.js         Toshkent vaqti bilan ishlash
   seed.js       namunaviy ma'lumotlar
 ```
 
 ## Keyingi qadamlar
 
-- 2-bosqich: fayl biriktirish, moslashtiriladigan ustunlar
+- 2-bosqich: moslashtiriladigan ustunlar

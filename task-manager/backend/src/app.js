@@ -5,6 +5,7 @@ import { HttpError } from "./service.js";
 import { verifyInitData, signToken, verifyToken } from "./auth.js";
 import { BOT_COMMANDS } from "./bot.js";
 import { verifyErpToken, fetchRoster } from "./erp.js";
+import { MAX_FILE_BYTES } from "./storage.js";
 
 /** Webhook maxfiy kaliti bot tokenidan hosil qilinadi — alohida sozlama shart emas */
 export const webhookSecretFor = botToken => createHmac("sha256", botToken).update("itline-webhook").digest("hex").slice(0, 48);
@@ -166,6 +167,27 @@ export function createApp({
       <p style="color:#666">Bu sahifani qayta ochish xavfsiz: mavjud ma'lumotlar o'zgarmaydi, faqat webhook yangilanadi.</p></body>`);
   });
 
+  /* ---------- Fayllar ---------- */
+  const fileSig = (fileId, exp) => createHmac("sha256", sessionSecret).update(`file:${fileId}:${exp}`).digest("base64url").slice(0, 32);
+  const sendFile = (res, f, inline = false) => {
+    const safe = SAFE_INLINE.has(f.mime); // boshqa turlar brauzerda ochilmaydi, faqat yuklab olinadi
+    res.set({
+      "Content-Type": safe ? f.mime : "application/octet-stream",
+      "Content-Disposition": `${safe && inline ? "inline" : "attachment"}; filename="${asciiName(f.name)}"; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "private, no-store",
+    });
+    // PDF'ni brauzer "sandbox" ichida ko'rsatmaydi; qolgan turlar uchun sahifa skript ishga tushira olmaydi
+    if (f.mime !== "application/pdf") res.set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+    res.send(f.data);
+  };
+  app.get("/api/files/:fileId/:exp/:sig", async (req, res) => {
+    const fileId = Number(req.params.fileId), exp = Number(req.params.exp);
+    if (!Number.isInteger(fileId) || !Number.isInteger(exp) || !secretOk(req.params.sig, fileSig(fileId, exp))) throw new HttpError(403, "Havola noto'g'ri");
+    if (exp * 1000 < svc.now()) throw new HttpError(410, "Havola eskirgan. Ilovadan qaytadan oching.");
+    sendFile(res, await svc.readAttachmentById(fileId), req.query.inline === "1");
+  });
+
   /* ---------- Shundan keyingi barcha so'rovlar token talab qiladi ---------- */
   const api = express.Router();
   api.use(async (req, res, next) => {
@@ -178,7 +200,7 @@ export function createApp({
   const id = v => { const n = Number(v); if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, "ID noto'g'ri"); return n; };
   const send = (fn, status = 200) => async (req, res) => res.status(status).json(await fn(req));
 
-  api.get("/me", send(async req => ({ user: svc.publicUser(req.user), counts: await svc.counts(req.user), bot_username: await getBotUsername(), erp: erp.enabled ? { url: erp.url } : null })));
+  api.get("/me", send(async req => ({ user: svc.publicUser(req.user), counts: await svc.counts(req.user), bot_username: await getBotUsername(), erp: erp.enabled ? { url: erp.url } : null, file_max: MAX_FILE_BYTES })));
 
   api.get("/users", send(() => svc.listUsers()));
   api.post("/users", send(req => svc.createUser(req.user, req.body ?? {}), 201));
@@ -213,6 +235,22 @@ export function createApp({
   api.delete("/tasks/:id/checklist/:itemId", send(req => svc.deleteChecklist(req.user, id(req.params.id), id(req.params.itemId))));
   api.post("/tasks/:id/comments", send(req => svc.addComment(req.user, id(req.params.id), req.body?.text), 201));
 
+  // Fayllar: tana — faylning o'zi (application/octet-stream), nomi va turi sarlavhalarda
+  api.post("/tasks/:id/files", express.raw({ type: "application/octet-stream", limit: MAX_FILE_BYTES }), send(req => {
+    if (!Buffer.isBuffer(req.body)) throw new HttpError(400, "Fayl yuborilmadi");
+    let name = req.get("x-file-name") ?? "";
+    try { name = decodeURIComponent(name); } catch { /* kodlanmagan nom — o'zicha qoladi */ }
+    return svc.addAttachment(req.user, id(req.params.id), { name, mime: req.get("x-file-type"), data: req.body });
+  }, 201));
+  api.get("/tasks/:id/files/:fileId", async (req, res) => sendFile(res, await svc.readAttachment(req.user, id(req.params.id), id(req.params.fileId)), req.query.inline === "1"));
+  // Telegram Mini App ichida yuklab olish uchun: 10 daqiqa amal qiladigan imzolangan havola (sessiya tokeni manzilga chiqmaydi)
+  api.post("/tasks/:id/files/:fileId/link", send(async req => {
+    const f = await svc.readAttachment(req.user, id(req.params.id), id(req.params.fileId), { withData: false });
+    const exp = Math.floor(svc.now() / 1000) + 600;
+    return { url: `${baseUrl(req)}/api/files/${f.id}/${exp}/${fileSig(f.id, exp)}` };
+  }));
+  api.delete("/tasks/:id/files/:fileId", send(req => svc.deleteAttachment(req.user, id(req.params.id), id(req.params.fileId))));
+
   api.get("/timer", send(req => svc.currentTimer(req.user)));
   api.post("/timer/stop", send(req => svc.stopTimer(req.user)));
   api.post("/tasks/:id/timer", send(req => svc.startTimer(req.user, id(req.params.id))));
@@ -232,10 +270,13 @@ export function createApp({
   app.use((err, req, res, next) => {
     if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
     if (err.type === "entity.parse.failed") return res.status(400).json({ error: "JSON noto'g'ri" });
+    if (err.type === "entity.too.large") return res.status(413).json({ error: req.path.includes("/files") ? `Fayl hajmi ${Math.round(MAX_FILE_BYTES / 1024 / 1024)} MB dan oshmasin` : "So'rov juda katta" });
     console.error(err);
     res.status(500).json({ error: "Serverda xatolik" });
   });
   return app;
 }
+const SAFE_INLINE = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf"]);
+const asciiName = n => n.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
 const num = v => (v === undefined || v === "" ? undefined : Number(v));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

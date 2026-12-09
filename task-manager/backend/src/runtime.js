@@ -7,6 +7,7 @@ import { createApp } from "./app.js";
 import { createTelegramClient, createNotifier } from "./telegram.js";
 import { createBot } from "./bot.js";
 import { erpConfig } from "./erp.js";
+import { createStorage } from "./storage.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -20,7 +21,7 @@ export async function buildFromEnv(env = process.env) {
   const publicUrl = env.PUBLIC_URL || (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
   // Mini App manzili: alohida berilmasa, sayt https bo'lsa o'zidagi /app.html (Telegram faqat https qabul qiladi)
   const webAppUrl = env.WEBAPP_URL ?? (publicUrl.startsWith("https://") ? `${publicUrl}/app.html` : "");
-  const svc = createService(db, createNotifier(tg, webAppUrl));
+  const svc = createService(db, createNotifier(tg, webAppUrl), undefined, createStorage({ blobToken: env.BLOB_READ_WRITE_TOKEN ?? "", blobStoreId: env.BLOB_STORE_ID ?? "" }));
   const bot = tg ? createBot({ svc, tg, webAppUrl }) : null;
   const digestHour = Number(env.DIGEST_HOUR ?? 8);
   const app = createApp({

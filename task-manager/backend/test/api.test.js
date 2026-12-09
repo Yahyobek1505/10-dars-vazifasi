@@ -23,9 +23,10 @@ const fakeTg = async (method, body) => {
   if (method === "getMe") return { username: "itline_test_bot" };
   return true;
 };
+fakeTg.download = async fileId => Buffer.from(`tg-file:${fileId}`);
 const notifier = { send: async (user, text, meta) => { sent.push({ to: user.id, text, kind: meta.kind }); return true; } };
 
-let db, svc, seed, server, base;
+let db, svc, seed, server, base, base_;
 const tokens = {};
 
 async function call(method, path, body, who, headers = {}) {
@@ -40,7 +41,7 @@ async function call(method, path, body, who, headers = {}) {
 
 before(async () => {
   db = await openDb({ url: PG_URL });
-  if (PG_URL) await db.run("TRUNCATE time_entries, notifications, activity_log, comments, checklist_items, task_tags, tasks, boards, users, departments, branches, meta RESTART IDENTITY CASCADE");
+  if (PG_URL) await db.run("TRUNCATE attachments, time_entries, notifications, activity_log, comments, checklist_items, task_tags, tasks, boards, users, departments, branches, meta RESTART IDENTITY CASCADE");
   svc = createService(db, notifier, () => clock);
   seed = await seedDemo(db, svc);
   const bot = createBot({ svc, tg: fakeTg, webAppUrl: "https://example.test/app" });
@@ -48,6 +49,7 @@ before(async () => {
   server = app.listen(0);
   await new Promise(r => server.once("listening", r));
   base = `http://127.0.0.1:${server.address().port}`;
+  base_ = base;
   for (const [k, id] of Object.entries(seed.users)) tokens[k] = (await call("POST", "/api/auth/dev", { user_id: id })).body.token;
   // Telegram'ga ulangan xodimlar (Dilnoza keyinroq testda o'zi ulanadi)
   for (const k of ["admin", "aziz", "malika", "sardor"]) await db.run("UPDATE users SET telegram_id = ? WHERE id = ?", [1000 + seed.users[k], seed.users[k]]);
@@ -435,4 +437,109 @@ test("taymer: unutilgan taymer 12 soatda yopiladi; bot tugmalari", async () => {
   await hook({ update_id: 902, callback_query: { id: "t2", from: { id: tgId }, data: "tm:stop", message: { message_id: 3, chat: { id: tgId }, text: "x" } } });
   assert.equal((await call("GET", "/api/timer", null, "dilnoza")).body, null);
   assert.ok(tgCalls.find(c => c.method === "answerCallbackQuery").body.text.startsWith("⏹"));
+});
+
+test("fayl biriktirish: yuklash, yuklab olish, ruxsatlar va cheklovlar", async () => {
+  const upload = (taskId, who, data, { name = "hisobot.pdf", type = "application/pdf", ct = "application/octet-stream" } = {}) =>
+    fetch(`${base}/api/tasks/${taskId}/files`, {
+      method: "POST", body: data,
+      headers: { "content-type": ct, authorization: `Bearer ${tokens[who]}`, "x-file-name": encodeURIComponent(name), "x-file-type": type },
+    }).then(async r => ({ status: r.status, body: await r.json() }));
+  const download = (taskId, fileId, who, q = "") =>
+    fetch(`${base}/api/tasks/${taskId}/files/${fileId}${q}`, { headers: { authorization: `Bearer ${tokens[who]}` } });
+
+  const t = (await call("POST", "/api/tasks", { title: "Fayl sinovi", assignee_id: seed.users.dilnoza }, "aziz")).body;
+  const bytes = Buffer.from([0x25, 0x50, 0x44, 0x46, 0x00, 0xff, 0x10, 0x80]); // ikkilik ma'lumot buzilmasin
+  sent.length = 0;
+  let r = await upload(t.id, "dilnoza", bytes, { name: "Oylik hisobot (dekabr).pdf" });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.attachments.length, 1);
+  const f = r.body.attachments[0];
+  assert.deepEqual([f.name, f.mime, f.size, f.user_name, f.can_delete], ["Oylik hisobot (dekabr).pdf", "application/pdf", 8, "Dilnoza Rahimova", true]);
+  assert.ok(sent.some(s => s.to === seed.users.aziz && s.kind === "file"), "vazifani bergan xodimga xabar");
+  assert.equal((await call("GET", "/api/tasks?tab=all", null, "aziz")).body.find(x => x.id === t.id).file_count, 1);
+
+  let d = await download(t.id, f.id, "aziz");
+  assert.equal(d.status, 200);
+  assert.deepEqual(Buffer.from(await d.arrayBuffer()), bytes);
+  assert.equal(d.headers.get("content-type"), "application/pdf");
+  assert.match(d.headers.get("content-disposition"), /^attachment; .*filename\*=UTF-8''Oylik%20hisobot/);
+  assert.match((await download(t.id, f.id, "aziz", "?inline=1")).headers.get("content-disposition"), /^inline/);
+
+  // Xavfli tur (HTML) brauzerda ochilmaydi — faqat yuklab olinadi; nomdagi yo'l belgilari tozalanadi
+  r = await upload(t.id, "aziz", Buffer.from("<script>alert(1)</script>"), { name: "../../x.html", type: "text/html" });
+  const html = r.body.attachments.at(-1);
+  assert.equal(html.name, ".. .. x.html");
+  d = await download(t.id, html.id, "dilnoza", "?inline=1");
+  assert.equal(d.headers.get("content-type"), "application/octet-stream");
+  assert.match(d.headers.get("content-disposition"), /^attachment/);
+  assert.equal(d.headers.get("x-content-type-options"), "nosniff");
+
+  // Imzolangan havola (Mini App uchun): tokensiz ishlaydi, imzo buzilsa yoki muddat o'tsa — yo'q
+  const link = (await call("POST", `/api/tasks/${t.id}/files/${f.id}/link`, null, "dilnoza")).body.url;
+  assert.match(link, /^https:\/\/itline\.example\/api\/files\/\d+\/\d+\/[\w-]{32}$/);
+  const path = new URL(link).pathname;
+  d = await fetch(base + path);
+  assert.equal(d.status, 200);
+  assert.deepEqual(Buffer.from(await d.arrayBuffer()), bytes);
+  assert.equal((await fetch(base + path.replace(/.$/, c => (c === "A" ? "B" : "A")))).status, 403);
+  assert.equal((await fetch(base + path.replace(/\/files\/\d+/, `/files/${html.id}`))).status, 403, "imzo boshqa faylga yaramaydi");
+  assert.equal((await call("POST", `/api/tasks/${t.id}/files/${f.id}/link`, null, "malika")).status, 404);
+  clock += 11 * MIN;
+  assert.equal((await fetch(base + path)).status, 410);
+  clock -= 11 * MIN;
+
+  // Begona bo'lim xodimi ko'ra olmaydi va yuklay olmaydi
+  assert.equal((await download(t.id, f.id, "malika")).status, 404);
+  assert.equal((await upload(t.id, "malika", bytes)).status, 404);
+  // Boshqa vazifa ID'si bilan fayl olinmaydi
+  assert.equal((await download(seed.boards.edu, f.id, "admin")).status, 404);
+
+  // Bo'sh, juda katta va JSON sifatida yuborilgan fayl
+  assert.equal((await upload(t.id, "dilnoza", Buffer.alloc(0))).status, 400);
+  r = await upload(t.id, "dilnoza", Buffer.alloc(4 * 1024 * 1024 + 1));
+  assert.equal(r.status, 413);
+  assert.match(r.body.error, /4 MB/);
+  assert.equal((await upload(t.id, "dilnoza", JSON.stringify({ a: 1 }), { ct: "application/json" })).status, 400);
+
+  // O'chirish: yuklagan xodim yoki vazifani bergan xodim; mas'ul boshqa birovning faylini o'chira olmaydi
+  assert.equal((await call("DELETE", `/api/tasks/${t.id}/files/${html.id}`, null, "dilnoza")).status, 403);
+  assert.equal((await call("DELETE", `/api/tasks/${t.id}/files/${html.id}`, null, "aziz")).status, 200);
+  r = await call("DELETE", `/api/tasks/${t.id}/files/${f.id}`, null, "aziz");
+  assert.equal(r.status, 200);
+  assert.equal(r.body.attachments.length, 0);
+  assert.ok(r.body.activity.some(a => a.action === "file" && a.details.includes("o'chirildi")));
+  assert.equal((await download(t.id, f.id, "aziz")).status, 404);
+});
+
+test("bot: vazifa xabariga javob — fayl biriktiriladi, matn izoh bo'ladi", async () => {
+  const t = (await call("POST", "/api/tasks", { title: "Bot fayl sinovi" }, "dilnoza")).body;
+  const tgId = 5001; // Dilnoza
+  const hook = update => call("POST", "/api/telegram/webhook", update, null, { "x-telegram-bot-api-secret-token": webhookSecretFor(BOT) });
+  const taskMsg = { message_id: 10, chat: { id: tgId }, text: "«Bot fayl sinovi»", reply_markup: { inline_keyboard: [[{ text: "📂 Ochish", web_app: { url: `https://x.test/app.html#task=${t.id}` } }]] } };
+  const lastSend = () => tgCalls.filter(c => c.method === "sendMessage").at(-1).body.text;
+  const base = { chat: { id: tgId, type: "private" }, from: { id: tgId }, date: 1796800000 };
+
+  await hook({ update_id: 950, message: { ...base, message_id: 11, reply_to_message: taskMsg, caption: "Mana rasm", photo: [{ file_id: "small", file_size: 10 }, { file_id: "big", file_size: 100 }] } });
+  assert.match(lastSend(), /biriktirildi: rasm_\d{8}_\d{4}\.jpg/);
+  let full = (await call("GET", `/api/tasks/${t.id}`, null, "dilnoza")).body;
+  assert.equal(full.attachments.length, 1);
+  assert.equal(full.attachments[0].mime, "image/jpeg");
+  assert.equal(full.comments.at(-1).text, "Mana rasm");
+  const d = await fetch(`${base_}/api/tasks/${t.id}/files/${full.attachments[0].id}`, { headers: { authorization: `Bearer ${tokens.dilnoza}` } });
+  assert.equal(await d.text(), "tg-file:big", "eng katta o'lchamdagi rasm olinadi");
+
+  await hook({ update_id: 951, message: { ...base, message_id: 12, reply_to_message: taskMsg, document: { file_id: "doc1", file_name: "reja.xlsx", mime_type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", file_size: 50 } } });
+  await hook({ update_id: 952, message: { ...base, message_id: 13, reply_to_message: taskMsg, text: "Bajarishni boshladim" } });
+  assert.match(lastSend(), /izoh qo'shildi/);
+  full = (await call("GET", `/api/tasks/${t.id}`, null, "dilnoza")).body;
+  assert.deepEqual(full.attachments.map(a => a.name), [full.attachments[0].name, "reja.xlsx"]);
+  assert.equal(full.comments.at(-1).text, "Bajarishni boshladim");
+
+  // Javobsiz fayl — yo'riqnoma; juda katta fayl — rad
+  await hook({ update_id: 953, message: { ...base, message_id: 14, document: { file_id: "d2", file_name: "a.pdf", file_size: 5 } } });
+  assert.match(lastSend(), /javob \(Reply\)/);
+  await hook({ update_id: 954, message: { ...base, message_id: 15, reply_to_message: taskMsg, document: { file_id: "d3", file_name: "katta.zip", file_size: 30 * 1024 * 1024 } } });
+  assert.match(lastSend(), /4 MB/);
+  assert.equal((await call("GET", `/api/tasks/${t.id}`, null, "dilnoza")).body.attachments.length, 2);
 });

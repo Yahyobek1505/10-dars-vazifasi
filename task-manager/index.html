@@ -338,6 +338,16 @@
   .timer-row small { display: block; color: var(--muted); font-size: 12.5px; }
   .btn.stop { background: var(--high-bg); border-color: color-mix(in srgb, var(--high) 40%, transparent); color: var(--high); }
   .progress.over > div { background: var(--high); }
+  .files { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .file { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; cursor: pointer; background: var(--panel); }
+  .file:hover { border-color: var(--accent); }
+  .file .ic { font-size: 18px; } .file .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .file small { color: var(--muted); font-size: 11px; white-space: nowrap; } .file .x { border: 0; background: none; color: var(--muted); cursor: pointer; }
+  .dropzone { margin-top: 8px; border: 1.5px dashed var(--line); border-radius: 8px; padding: 10px; text-align: center; color: var(--muted); font-size: 12px; cursor: pointer; }
+  .dropzone:hover, .drawer.dragging .dropzone { border-color: var(--gold); color: var(--gold-text); background: var(--gold-softer); }
+  .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); z-index: 200; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; }
+  .lightbox img { max-width: 92vw; max-height: 84vh; border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .lightbox .bar { display: flex; gap: 8px; color: #fff; font-size: 13px; align-items: center; }
   .te { display: flex; gap: 8px; font-size: 13px; color: var(--muted); padding: 4px 0; align-items: center; } .te span { flex: 1; } .te .x { border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 6px; }
   .badge { position: absolute; top: 4px; right: 4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--high); color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; border: 2px solid var(--panel); }
   .notes { width: 400px; max-height: 70vh; overflow-y: auto; }
@@ -550,7 +560,7 @@ const PRIO = { high: { name: "Dolzarb", color: "var(--high)" }, mid: { name: "O'
 const ROLE = { admin: "Admin", manager: "Bo'lim rahbari", staff: "Xodim" };
 const REM = [["none", "Eslatmasiz"], ["ontime", "O'z vaqtida"], ["15m", "15 daqiqa oldin"], ["1h", "1 soat oldin"], ["1d", "1 kun oldin"]];
 const REP = [["none", "Takrorlanmaydi"], ["daily", "Har kuni"], ["weekdays", "Ish kunlari"], ["weekly", "Har hafta"], ["monthly", "Har oy"]];
-const ACTION = { created: "yaratdi", updated: "o'zgartirdi", status: "holat", auto: "⚡ avtomatik", deleted: "o'chirdi", time: "vaqt" };
+const ACTION = { created: "yaratdi", updated: "o'zgartirdi", status: "holat", auto: "⚡ avtomatik", deleted: "o'chirdi", time: "vaqt", file: "fayl" };
 
 /* ---------- Holat ---------- */
 const TOKEN_KEY = "itline-token";
@@ -711,7 +721,7 @@ function logout(expired) {
 /* ---------- Yuklash ---------- */
 async function loadRefs() {
   const [me, users, boards, deps] = await Promise.all([api("GET", "/me"), api("GET", "/users"), api("GET", "/boards"), api("GET", "/departments")]);
-  S.me = me.user; S.counts = me.counts; S.botUsername = me.bot_username; S.users = users; S.boards = boards; S.departments = deps; S.erp = me.erp;
+  S.me = me.user; S.counts = me.counts; S.botUsername = me.bot_username; S.users = users; S.boards = boards; S.departments = deps; S.erp = me.erp; S.fileMax = me.file_max || 4 * 1024 * 1024;
 }
 let seq = 0;
 async function refresh() {
@@ -836,6 +846,7 @@ function cardHtml(t) {
       ${spentChip(t)}
       ${t.checklist_total ? `<span class="chip">☑ ${t.checklist_done}/${t.checklist_total}</span>` : ""}
       ${t.comment_count ? `<span class="chip">💬 ${t.comment_count}</span>` : ""}
+      ${t.file_count ? `<span class="chip">📎 ${t.file_count}</span>` : ""}
       ${t.repeat_rule !== "none" ? `<span class="chip">🔁</span>` : ""}
       ${t.tags.map(g => `<span class="chip">#${esc(g)}</span>`).join("")}
     </div>
@@ -964,6 +975,26 @@ async function openTask(id, withDate) {
   if (withDate && cur.permissions.edit) setTimeout(() => openDatePop($("#dueBtn")), 220);
 }
 function closeTask() { openId = null; cur = null; $("#drawer").classList.remove("show"); $("#backdrop").classList.remove("show"); closePops(); refresh(); }
+// Fayllarni panelga tashlash va rasmni Ctrl+V bilan qo'yish
+{
+  const d = $("#drawer"); let depth = 0;
+  const hasFiles = e => [...(e.dataTransfer?.types ?? [])].includes("Files");
+  d.addEventListener("dragenter", e => { if (cur && hasFiles(e)) { depth++; d.classList.add("dragging"); } });
+  d.addEventListener("dragleave", e => { if (hasFiles(e) && --depth <= 0) { depth = 0; d.classList.remove("dragging"); } });
+  d.addEventListener("dragover", e => { if (hasFiles(e)) e.preventDefault(); });
+  d.addEventListener("drop", e => {
+    if (!e.dataTransfer?.files?.length) return;
+    e.preventDefault(); depth = 0; d.classList.remove("dragging");
+    if (cur) uploadFiles(cur.id, [...e.dataTransfer.files]);
+  });
+  document.addEventListener("paste", e => {
+    if (!cur || !d.classList.contains("show")) return;
+    const fs = [...(e.clipboardData?.files ?? [])];
+    if (!fs.length) return;
+    e.preventDefault();
+    uploadFiles(cur.id, fs);
+  });
+}
 const setCur = r => { if (r && openId === r.id) { cur = r; renderDrawer(); } return r; };
 const patchCur = body => act(() => api("PATCH", `/tasks/${cur.id}`, body)).then(setCur);
 
@@ -984,6 +1015,73 @@ function timeSection(t) {
     ${t.estimate_min ? `<div class="progress ${over ? "over" : ""}" style="margin:10px 0 4px"><div style="width:${pct}%"></div></div>` : ""}
     ${entries.map(e => `<div class="te"><span>${esc(e.user_name)} · ${fmtWhen(e.started_at)}${e.manual ? " · qo'lda" : ""}</span><b>${fmtMin(Math.max(1, e.minutes))}</b>${e.user_id === S.me.id || t.permissions.manage ? `<button class="x" data-tdel="${e.id}" title="O'chirish">✕</button>` : ""}</div>`).join("")}
   </div>`;
+}
+
+/* ---------- Fayllar ---------- */
+const fmtSize = b => b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`;
+const fileIcon = m => m.startsWith("image/") ? "🖼" : m === "application/pdf" ? "📕" : /sheet|excel|csv/.test(m) ? "📊" : /word|document/.test(m) ? "📝" : /presentation|powerpoint/.test(m) ? "📽" : m.startsWith("video/") ? "🎬" : m.startsWith("audio/") ? "🎵" : /zip|rar|7z|compressed/.test(m) ? "🗜" : "📄";
+const PREVIEW = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+function filesSection(t) {
+  return `<div>
+    <div class="section-t"><span>Fayllar ${t.attachments.length ? `· ${t.attachments.length}` : ""}</span></div>
+    <div class="files">${t.attachments.map(f => `<div class="file" data-fopen="${f.id}" title="${esc(f.name)}">
+      <span class="ic">${fileIcon(f.mime)}</span><span class="nm">${esc(f.name)}</span>
+      <small>${fmtSize(f.size)} · ${esc(f.user_name)} · ${fmtWhen(f.created_at)}</small>
+      ${f.can_delete ? `<button class="x" data-fdel="${f.id}" title="O'chirish">✕</button>` : ""}</div>`).join("")}</div>
+    <label class="dropzone" title="Rasmni Ctrl+V bilan ham qo'yish mumkin">📎 Fayl biriktirish (${fmtSize(S.fileMax)} gacha) — tanlang yoki shu yerga tashlang
+      <input type="file" id="fInput" multiple hidden /></label>
+  </div>`;
+}
+async function uploadFiles(taskId, files) {
+  let last = null;
+  for (const f of files) {
+    if (f.size > S.fileMax) { toast(`⚠ «${f.name}» juda katta: ${fmtSize(S.fileMax)} gacha`, "err"); continue; }
+    if (!f.size) { toast(`⚠ «${f.name}» bo'sh fayl`, "err"); continue; }
+    const r = await act(async () => {
+      busy(1);
+      try {
+        const res = await fetch(`/api/tasks/${taskId}/files`, { method: "POST", body: f,
+          headers: { "content-type": "application/octet-stream", authorization: "Bearer " + TOKEN, "x-file-name": encodeURIComponent(f.name || "rasm.png"), "x-file-type": f.type || "application/octet-stream" } });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw Object.assign(new Error(data.error || `Xatolik (${res.status})`), { status: res.status });
+        return data;
+      } catch (e) { throw e instanceof TypeError ? new Error("Internet aloqasi yo'q. Qayta urinib ko'ring.") : e; }
+      finally { busy(-1); }
+    });
+    if (r) last = r;
+  }
+  if (last) { setCur(last); toast("📎 Fayl biriktirildi"); }
+}
+async function fetchFile(taskId, f) {
+  busy(1);
+  try {
+    const res = await fetch(`/api/tasks/${taskId}/files/${f.id}`, { headers: { authorization: "Bearer " + TOKEN } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Xatolik (${res.status})`);
+    return await res.blob();
+  } finally { busy(-1); }
+}
+async function openFile(taskId, f) {
+  const win = f.mime === "application/pdf" ? window.open("about:blank", "_blank") : null; // brauzer bloklamasligi uchun darhol
+  try {
+    const blob = await fetchFile(taskId, f);
+    const url = URL.createObjectURL(blob);
+    setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
+    if (PREVIEW.has(blob.type)) return showLightbox(url, f);
+    if (win) { win.location.href = url; return; }
+    const a = Object.assign(document.createElement("a"), { href: url, download: f.name });
+    document.body.append(a); a.click(); a.remove();
+  } catch (e) { win?.close(); toast("⚠ " + (e instanceof TypeError ? "Internet aloqasi yo'q" : e.message), "err"); }
+}
+function showLightbox(url, f) {
+  const box = document.createElement("div");
+  box.className = "lightbox";
+  box.innerHTML = `<img alt="" /><div class="bar"><span>${esc(f.name)} · ${fmtSize(f.size)}</span><a class="btn" download="${esc(f.name)}" href="${url}">⬇ Yuklab olish</a><button class="btn">✕ Yopish</button></div>`;
+  box.querySelector("img").src = url;
+  const close = () => { box.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = e => e.key === "Escape" && close();
+  box.onclick = e => { if (e.target === box || e.target.tagName === "BUTTON") close(); };
+  document.addEventListener("keydown", onKey);
+  document.body.append(box);
 }
 
 function renderDrawer() {
@@ -1026,6 +1124,7 @@ function renderDrawer() {
         <div class="inline-add" style="margin-top:8px"><input id="ciInput" placeholder="+ Qadam qo'shish" /><button class="btn" id="ciAdd">Qo'shish</button></div>
       </div>
       </div>
+      ${filesSection(t)}
       <div>
         <div class="section-t">Izohlar</div>
         ${t.comments.map(c => `<div class="comment" style="margin-top:6px"><b>${esc(c.user_name)}</b><time>${fmtWhen(c.created_at)}</time><div>${esc(c.text)}</div></div>`).join("")}
@@ -1067,6 +1166,12 @@ function renderDrawer() {
   $("#tStop") && ($("#tStop").onclick = () => stopTimer());
   const addMin = async () => { const m = Number($("#tMin").value); if (!m) return; const r = await act(() => api("POST", `/tasks/${t.id}/time`, { minutes: m }), `⏱ +${fmtMin(m)} qo'shildi`); if (r) setCur(r); };
   $("#tAdd").onclick = addMin; $("#tMin").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addMin(); };
+  $("#fInput").onchange = e => { const fs = [...e.target.files]; e.target.value = ""; uploadFiles(t.id, fs); };
+  document.querySelectorAll("[data-fopen]").forEach(el => el.onclick = e => {
+    const f = t.attachments.find(x => x.id === Number(el.dataset.fopen));
+    if (e.target.closest("[data-fdel]")) { if (confirm(`«${f.name}» o'chirilsinmi?`)) act(() => api("DELETE", `/tasks/${t.id}/files/${f.id}`), "Fayl o'chirildi").then(setCur); return; }
+    openFile(t.id, f);
+  });
   document.querySelectorAll("[data-tdel]").forEach(b => b.onclick = () => act(() => api("DELETE", `/tasks/${t.id}/time/${b.dataset.tdel}`)).then(setCur));
   $("#prioBtn").onclick = e => { e.stopPropagation(); openPrioPop(e.currentTarget); };
   $("#dueBtn").onclick = e => { e.stopPropagation(); openDatePop(e.currentTarget); };

@@ -450,7 +450,7 @@ function openNew(prefill = "") {
         .filter(Boolean).map(x => `<span class="pill">${esc(x)}</span>`).join("");
     };
     $("#nTitle").oninput = showParsed; showParsed();
-    $("#nTitle").onkeydown = e => e.key === "Enter" && $("#nSave").click();
+    $("#nTitle").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) $("#nSave").click(); };
     const re = () => { keep(); $("#sbody").innerHTML = html(); bind(); };
     document.querySelectorAll("[data-np]").forEach(b => b.onclick = () => { d.prio = b.dataset.np; haptic(); re(); });
     document.querySelectorAll("[data-na]").forEach(b => b.onclick = () => { d.assignee = b.dataset.na; haptic(); re(); });
@@ -574,9 +574,9 @@ function openTask(id, focusDate) {
       re();
     });
     const addCi = () => { const v = $("#ciIn").value.trim(); if (v) { t.checklist.push({ id: uid(), text: v, done: false }); re(); $("#ciIn").focus(); } };
-    $("#ciAdd").onclick = addCi; $("#ciIn").onkeydown = e => e.key === "Enter" && addCi();
+    $("#ciAdd").onclick = addCi; $("#ciIn").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addCi(); };
     const addCm = () => { const v = $("#cmIn").value.trim(); if (v) { t.comments.push({ user: ME, text: v, at: Date.now() }); log(t, "Izoh qo'shildi"); re(); } };
-    $("#cmAdd").onclick = addCm; $("#cmIn").onkeydown = e => e.key === "Enter" && addCm();
+    $("#cmAdd").onclick = addCm; $("#cmIn").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addCm(); };
   };
   openSheet(html(), bind);
   if (focusDate) setTimeout(() => $("#dateBox") && $("#dateBox").scrollIntoView({ behavior: "smooth", block: "center" }), 250);

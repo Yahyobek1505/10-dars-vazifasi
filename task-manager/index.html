@@ -3,301 +3,523 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#2f2d2b" />
 <title>IT-Line Vazifalar</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -6 76 76'%3E%3Crect x='-6' y='-6' width='76' height='76' rx='14' fill='%232f2d2b'/%3E%3Cg fill='none' stroke='%23f2b233' stroke-width='6' stroke-linejoin='round'%3E%3Cpath d='M38 7 H10 A6 6 0 0 0 4 13 V54 A6 6 0 0 0 10 60 H54 A6 6 0 0 0 60 54 V33'/%3E%3Cpath d='M24.5 39.5 L57.5 6.5'/%3E%3Cpath d='M42 3.5 H56.5 A4 4 0 0 1 60.5 7.5 V22'/%3E%3C/g%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
 <style>
+  /* =====================================================================
+     Dizayn: ITLINE School platformasi bilan bir xil (ranglar — logo'dan).
+     Ko'mir-qora yon menyu, oq yuqori panel, iliq qog'oz fon, oltin urg'u.
+     Sariq ustidagi matn doim to'q (oq matn sariqda o'qilmaydi).
+     ===================================================================== */
   :root {
-    --bg: #f5f6fa; --panel: #ffffff; --line: #e6e8ef; --text: #1d2033; --muted: #6b7088;
-    --accent: #f57c00; --accent-soft: #fff1e3;
-    --high: #e5484d; --mid: #f5a524; --low: #30a46c; --none: #9aa0b4;
-    --radius: 12px; --shadow: 0 1px 2px rgba(20,24,40,.06), 0 4px 14px rgba(20,24,40,.06);
+    --charcoal: #2f2d2b; --charcoal-soft: #3b3936; --charcoal-line: #45423e; --charcoal-deep: #292725;
+    --gold: #f2b233; --gold-hover: #f5c159; --gold-active: #e0a020;
+    --gold-soft: #fcf1d6; --gold-softer: #fef8ea; --gold-border: #f1d79a; --gold-text: #8a5f06;
+    --bg: #f7f5f0; --panel: #ffffff; --panel-2: #fbfaf7; --line: #e8e3d8; --line-strong: #ddd7ca;
+    --text: #2b2926; --muted: #6f6a62; --track: #efebe2;
+    --accent: var(--gold); --accent-soft: var(--gold-soft);
+    --high: #cf5b4f; --mid: #d9952b; --low: #3d9a6c; --none: #a8a29a; --info: #4a7fc1;
+    --high-bg: #fbe9e6; --low-bg: #e6f4ec; --info-bg: #e8f0fa;
+    --radius: 14px; --radius-sm: 10px;
+    --shadow: 0 4px 16px rgba(47, 45, 43, .06);
+    --shadow-lg: 0 12px 40px rgba(47, 45, 43, .16);
+    --ring: 0 0 0 3px rgba(242, 178, 51, .22);
+    --sider-w: 256px; --header-h: 68px;
   }
   body.dark {
-    --bg: #12141c; --panel: #1b1e29; --line: #2a2e3d; --text: #e9ebf3; --muted: #9096ad;
-    --accent-soft: #3a2a18; --shadow: 0 1px 2px rgba(0,0,0,.4);
+    --bg: #1d1c1a; --panel: #272523; --panel-2: #22201e; --line: #383532; --line-strong: #46423e;
+    --text: #ece8e1; --muted: #a39d93; --track: #2f2c29;
+    --gold-soft: #3a3020; --gold-softer: #2f281c; --gold-border: #5a4824; --gold-text: #f2c25c;
+    --high-bg: #3a2220; --low-bg: #1f3329; --info-bg: #1f2a3a;
+    --charcoal: #181716; --charcoal-soft: #262422; --charcoal-line: #33302d; --charcoal-deep: #141312;
+    --shadow: 0 1px 2px rgba(0,0,0,.4); --shadow-lg: 0 12px 40px rgba(0,0,0,.5);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  html, body { margin: 0; overscroll-behavior-y: none; }
+  body { font-family: Inter, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
   button, input, select, textarea { font: inherit; color: inherit; }
   button { cursor: pointer; }
-  .app { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+  a { color: var(--gold-text); }
+  svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  :where(a, button, [role="button"], [tabindex]):focus-visible { outline: 3px solid rgba(242, 178, 51, .7); outline-offset: 2px; }
+  input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
-  /* Sidebar */
-  aside { background: var(--panel); border-right: 1px solid var(--line); padding: 18px 14px; display: flex; flex-direction: column; gap: 18px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
-  .brand .logo { width: 32px; height: 32px; border-radius: 9px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 800; }
-  .side-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 8px 6px; }
-  .side-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; border: 0; background: none; border-radius: 8px; text-align: left; }
-  .side-item:hover { background: var(--bg); }
-  .side-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-  .side-item .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px; }
-  .count { font-size: 12px; color: var(--muted); }
-  .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+  /* ---------- Yon menyu ---------- */
+  .sider { position: fixed; inset: 0 auto 0 0; width: var(--sider-w); background: var(--charcoal); color: rgba(255,255,255,.78); display: flex; flex-direction: column; z-index: 30; transition: width .2s ease, transform .2s ease; }
+  .sider-logo { display: flex; align-items: center; padding: 20px 20px 16px; background: none; border: 0; text-align: left; }
+  .sider-nav { flex: 1; overflow-y: auto; padding: 4px 12px 12px; overscroll-behavior: contain; }
+  .sider-nav::-webkit-scrollbar { width: 6px; } .sider-nav::-webkit-scrollbar-thumb { background: var(--charcoal-line); border-radius: 6px; }
+  .side-title { font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; color: rgba(255,255,255,.45); margin: 18px 12px 6px; font-weight: 600; white-space: nowrap; }
+  .side-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0 14px; margin: 2px 0; border: 0; background: none; border-radius: 10px; text-align: left; color: inherit; font-size: 15px; text-decoration: none; white-space: nowrap; transition: background .12s, color .12s; }
+  .side-item:hover { background: var(--charcoal-soft); color: #fff; }
+  .side-item.active { background: var(--gold); color: #2b2926; font-weight: 600; }
+  .side-item .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .side-item .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; margin: 0 4px; box-shadow: 0 0 0 2px rgba(255,255,255,.12); }
+  .side-item .cnt { font-size: 12px; background: rgba(255,255,255,.1); padding: 1px 8px; border-radius: 99px; }
+  .side-item.active .cnt { background: rgba(43,41,38,.12); }
+  .sider-foot { padding: 14px 16px; border-top: 1px solid var(--charcoal-line); display: grid; gap: 8px; }
+  .side-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 42px; border-radius: 10px; background: transparent; color: rgba(255,255,255,.85); border: 1px solid rgba(255,255,255,.22); font-weight: 600; white-space: nowrap; }
+  .side-btn:hover { border-color: rgba(255,255,255,.5); color: #fff; }
+  .side-btn.logout { color: #ff8a80; border-color: rgba(207,91,79,.55); background: rgba(207,91,79,.12); }
+  .side-btn.logout:hover { background: rgba(207,91,79,.22); color: #ffb0a8; border-color: #cf5b4f; }
+  .ver { text-align: center; font-size: 11px; color: rgba(255,255,255,.45); }
+  /* Yig'ilgan menyu (faqat kompyuterda) */
+  body.narrow { --sider-w: 80px; }
+  body.narrow .sider-logo { justify-content: center; padding: 18px 0 14px; }
+  body.narrow .side-title { visibility: hidden; height: 6px; margin: 8px 0; }
+  body.narrow .side-item { justify-content: center; padding: 0; }
+  body.narrow .side-item .lbl, body.narrow .side-item .cnt, body.narrow .side-btn span { display: none; }
+  body.narrow .sider-foot { padding: 12px 10px; }
+  .sider-mask { position: fixed; inset: 0; background: rgba(20,18,16,.45); z-index: 29; display: none; }
 
-  /* Main */
-  main { padding: 18px 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-  .topbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .topbar h1 { font-size: 20px; margin: 0 auto 0 0; }
-  .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
-  .seg button { border: 0; background: none; padding: 6px 12px; border-radius: 7px; color: var(--muted); }
-  .seg button.active { background: var(--accent); color: #fff; }
-  .search { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; width: 220px; }
+  /* ---------- Asosiy qism ---------- */
+  .main-wrap { margin-left: var(--sider-w); min-height: 100vh; min-height: 100dvh; transition: margin .2s ease; min-width: 0; }
+  .header { position: sticky; top: 0; z-index: 20; height: var(--header-h); background: var(--panel); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 12px; padding: 0 20px; }
+  .header .date { color: var(--muted); font-size: 15px; white-space: nowrap; }
+  .header .sp { flex: 1; }
+  .hbtn { display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 10px; border: 0; background: none; color: var(--text); position: relative; }
+  .hbtn:hover { background: var(--bg); }
+  .menu-btn { display: none; align-items: center; gap: 8px; height: 42px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--panel); font-weight: 600; }
+  .user-btn { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 10px 0 6px; border: 0; background: none; border-radius: 12px; text-align: left; max-width: 300px; }
+  .user-btn:hover { background: var(--bg); }
+  .user-btn b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .user-btn small { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .user-btn .txt { min-width: 0; }
+  .me-av { width: 40px; height: 40px; border-radius: 50%; background: var(--gold); color: #2b2926; display: grid; place-items: center; font-weight: 700; font-size: 16px; flex: none; }
+  .content { padding: 28px; max-width: 1480px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+
+  .page-head h1 { margin: 0; font-size: 30px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
+  .page-head p { margin: 4px 0 0; color: var(--muted); font-size: 16px; }
+
+  /* Ogohlantirish va "Bilasizmi?" bloklari */
+  .notice { display: flex; gap: 14px; align-items: flex-start; background: var(--gold-softer); border: 1px solid var(--gold-border); border-radius: var(--radius); padding: 16px 20px; }
+  .notice .ic { width: 28px; height: 28px; border-radius: 50%; background: var(--gold); color: #2b2926; display: grid; place-items: center; flex: none; font-weight: 800; }
+  .notice .bulb { color: var(--gold); flex: none; margin-top: 1px; }
+  .notice .bulb svg { width: 24px; height: 24px; fill: var(--gold); stroke: var(--gold-active); }
+  .notice .body { flex: 1; min-width: 0; }
+  .notice b { display: block; margin-bottom: 4px; }
+  .notice code { font-family: "JetBrains Mono", Consolas, monospace; font-size: 13px; background: var(--panel); border: 1px solid var(--gold-border); padding: 1px 6px; border-radius: 6px; }
+  .notice .acts { display: flex; gap: 8px; align-items: center; flex: none; }
+
+  /* Statistika kartochkalari */
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .stat { position: relative; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 2px; transition: transform .12s, box-shadow .12s, border-color .12s; }
+  .stat:hover { transform: translateY(-2px); border-color: var(--gold); box-shadow: 0 6px 18px rgba(43,43,43,.12); }
+  .stat.active { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), var(--shadow); }
+  .stat span { color: var(--muted); font-size: 15px; padding-right: 52px; }
+  .stat b { font-size: 34px; line-height: 1.15; margin-top: 6px; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .stat small { color: var(--muted); font-size: 14px; }
+  .stat .sic { position: absolute; top: 18px; right: 18px; width: 48px; height: 48px; border-radius: 12px; background: var(--gold-softer); color: var(--gold-text); display: grid; place-items: center; }
+  .stat .sic svg.i { width: 24px; height: 24px; }
+  .stat.danger b { color: var(--high); } .stat.danger .sic { background: var(--high-bg); color: var(--high); }
+
+  /* Panel (karta) */
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .panel-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .panel-head h2 { margin: 0 auto 0 0; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+  .panel-body { padding: 16px 20px 18px; display: flex; flex-direction: column; gap: 14px; }
+
+  /* Boshqaruv elementlari */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; border: 1px solid var(--line-strong); background: var(--panel); padding: 0 16px; border-radius: var(--radius-sm); font-weight: 600; font-size: 14.5px; white-space: nowrap; transition: background .12s, border-color .12s; }
+  .btn:hover { border-color: #e9c779; background: var(--gold-softer); }
+  .btn.primary { background: var(--gold); border-color: var(--gold); color: #2b2926; }
+  .btn.primary:hover { background: var(--gold-hover); border-color: var(--gold-hover); }
+  .btn.primary:active { background: var(--gold-active); }
+  .btn.dark { background: var(--charcoal); border-color: var(--charcoal); color: #fff; }
+  .btn.icon { width: 40px; padding: 0; }
+  .btn.sm { min-height: 32px; padding: 0 12px; font-size: 13.5px; }
+  .btn.ghost { border-color: transparent; background: none; }
+  .btn.ghost:hover { background: var(--bg); }
+  select.btn { font-weight: 500; padding-right: 10px; }
+  .seg { display: inline-flex; background: var(--track); border-radius: 12px; padding: 4px; gap: 2px; }
+  .seg button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0 14px; height: 34px; border-radius: 9px; color: var(--muted); font-weight: 500; white-space: nowrap; }
+  .seg button:hover { color: var(--text); }
+  .seg button.active { background: var(--panel); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(47,45,43,.12); }
+  .search { position: relative; }
+  .search svg.i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  .search input { height: 40px; width: 240px; border: 1px solid var(--line-strong); background: var(--panel); border-radius: var(--radius-sm); padding: 0 12px 0 38px; outline: none; }
+  .search kbd { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font: 600 11px "JetBrains Mono", monospace; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 5px; padding: 1px 5px; background: var(--panel-2); }
+  input:not([type=checkbox]):hover, select:hover, textarea:hover { border-color: #e9c779; }
+  input:not([type=checkbox]):focus, select:focus, textarea:focus { border-color: #e3a52a !important; box-shadow: var(--ring); }
+  input[type=checkbox] { accent-color: var(--charcoal); width: 18px; height: 18px; }
+  body.dark input[type=checkbox] { accent-color: var(--gold); }
 
   .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-  .tab { border: 1px solid var(--line); background: var(--panel); padding: 7px 14px; border-radius: 999px; display: inline-flex; gap: 8px; align-items: center; }
-  .tab.active { background: var(--text); color: var(--panel); border-color: var(--text); }
-  .tab .n { font-size: 12px; opacity: .7; }
-  .tab.late .n { color: var(--high); opacity: 1; font-weight: 700; }
+  .tab { border: 1px solid var(--line-strong); background: var(--panel); height: 36px; padding: 0 14px; border-radius: 999px; display: inline-flex; gap: 8px; align-items: center; font-weight: 500; color: var(--text); }
+  .tab:hover { border-color: #e9c779; background: var(--gold-softer); }
+  .tab.active { background: var(--gold-soft); border-color: var(--gold); color: var(--text); font-weight: 600; }
+  .tab .n { font-size: 12px; background: var(--track); padding: 0 7px; border-radius: 99px; min-width: 22px; text-align: center; line-height: 20px; }
+  .tab.active .n { background: var(--gold); color: #2b2926; }
+  .tab.late .n { background: var(--high); color: #fff; font-weight: 700; }
 
-  .quick { display: flex; gap: 8px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 6px 6px 14px; box-shadow: var(--shadow); }
-  .quick input { flex: 1; border: 0; outline: none; background: none; padding: 8px 0; }
-  .btn { border: 1px solid var(--line); background: var(--panel); padding: 7px 12px; border-radius: 9px; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-  .btn.icon { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
-  .hint { font-size: 12px; color: var(--muted); margin-top: -6px; }
-  .hint code { background: var(--panel); border: 1px solid var(--line); padding: 1px 5px; border-radius: 5px; }
+  .quick-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .quick { display: flex; gap: 8px; align-items: center; background: var(--panel-2); border: 1px solid var(--line-strong); border-radius: 12px; padding: 5px 5px 5px 14px; transition: border-color .12s, box-shadow .12s; }
+  .quick:focus-within { border-color: #e3a52a; box-shadow: var(--ring); background: var(--panel); }
+  .quick > svg.i { color: var(--gold-text); }
+  .quick input { flex: 1; min-width: 0; border: 0; outline: none; background: none; padding: 9px 0; box-shadow: none !important; }
+  .hint { font-size: 12.5px; color: var(--muted); display: none; line-height: 1.9; }
+  .quick-wrap:focus-within .hint { display: block; }
+  .hint code { font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; background: var(--panel-2); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; }
+  .parsed { display: flex; gap: 6px; flex-wrap: wrap; }
+  .parsed:empty { display: none; }
+  .parsed .chip { color: var(--gold-text); border-color: var(--gold-border); background: var(--gold-softer); }
 
-  /* Board */
-  .board { display: grid; grid-template-columns: repeat(4, minmax(240px, 1fr)); gap: 14px; overflow-x: auto; padding-bottom: 8px; }
-  .col { background: color-mix(in srgb, var(--panel) 55%, var(--bg)); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; min-height: 300px; display: flex; flex-direction: column; gap: 8px; }
-  .col.over { outline: 2px dashed var(--accent); outline-offset: -4px; }
+  /* ---------- Kanban ---------- */
+  .board { display: grid; grid-template-columns: repeat(4, minmax(260px, 1fr)); gap: 16px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
+  .col { background: var(--track); border-radius: var(--radius); padding: 10px; min-height: 320px; display: flex; flex-direction: column; gap: 10px; transition: background .12s, outline-color .12s; outline: 2px dashed transparent; outline-offset: -4px; }
+  .col.over { outline-color: var(--gold); background: var(--gold-softer); }
   .col.wip-full .col-head .wip { color: var(--high); font-weight: 700; }
-  .col-head { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 6px; font-weight: 600; }
+  .col-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 4px; font-weight: 700; font-size: 15px; }
+  .col-head > span { display: inline-flex; align-items: center; gap: 8px; }
+  .col-head .sdot { width: 10px; height: 10px; border-radius: 50%; }
+  .col-head .count { background: var(--panel); border-radius: 99px; padding: 0 8px; font-size: 12px; line-height: 20px; color: var(--muted); font-weight: 600; }
   .col-head .wip { font-size: 12px; color: var(--muted); font-weight: 500; }
 
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; box-shadow: var(--shadow); cursor: grab; display: flex; flex-direction: column; gap: 8px; border-left: 4px solid var(--none); }
-  .card.p-high { border-left-color: var(--high); } .card.p-mid { border-left-color: var(--mid); } .card.p-low { border-left-color: var(--low); }
-  .card.dragging { opacity: .4; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(47,45,43,.06); cursor: grab; display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden; transition: transform .12s, box-shadow .12s, border-color .12s; }
+  .card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--none); }
+  .card.p-high::before { background: var(--high); } .card.p-mid::before { background: var(--mid); } .card.p-low::before { background: var(--low); }
+  .card:hover { border-color: var(--gold); box-shadow: 0 6px 18px rgba(43,43,43,.1); transform: translateY(-1px); }
+  .card.dragging { opacity: .4; transform: rotate(1.5deg); }
   .card.done .title { text-decoration: line-through; color: var(--muted); }
-  .card .title { font-weight: 600; line-height: 1.35; }
-  .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
-  .chip { padding: 2px 8px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); font-size: 11.5px; }
-  .chip.late { color: var(--high); border-color: color-mix(in srgb, var(--high) 40%, transparent); background: color-mix(in srgb, var(--high) 10%, transparent); font-weight: 600; }
-  .chip.today { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
-  .avatar { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10.5px; font-weight: 700; color: #fff; flex: none; }
-  .card-foot { display: flex; justify-content: space-between; align-items: center; }
+  .card .title { font-weight: 600; line-height: 1.35; font-size: 15px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; line-height: 20px; white-space: nowrap; }
+  .chip.late { color: var(--high); border-color: color-mix(in srgb, var(--high) 40%, transparent); background: var(--high-bg); font-weight: 600; }
+  .chip.today { color: var(--gold-text); border-color: var(--gold-border); background: var(--gold-softer); font-weight: 600; }
+  .avatar { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10.5px; font-weight: 700; color: #fff; flex: none; vertical-align: middle; }
+  .card-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .card-foot .meta { min-width: 0; }
   .flag { font-size: 13px; }
 
-  /* List */
-  .group { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-  .group-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-weight: 700; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; cursor: pointer; user-select: none; }
-  .group-head .n { margin-left: auto; background: var(--bg); padding: 1px 9px; border-radius: 999px; font-size: 12px; }
-  .row { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); cursor: pointer; }
-  .row:hover { background: var(--bg); }
-  .row .chk { width: 18px; height: 18px; border: 2px solid var(--none); border-radius: 5px; background: none; padding: 0; }
+  /* Ro'yxat */
+  .group { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
+  .group-head { display: flex; align-items: center; gap: 10px; padding: 12px 18px; font-weight: 700; font-size: 12.5px; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; user-select: none; background: var(--panel-2); }
+  .group-head .sdot { width: 10px; height: 10px; border-radius: 50%; }
+  .group-head .n { margin-left: auto; background: var(--track); padding: 1px 9px; border-radius: 999px; font-size: 12px; }
+  .row { display: grid; grid-template-columns: 28px 1fr auto; gap: 12px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--line); cursor: pointer; }
+  .row:hover { background: var(--gold-softer); }
+  .row .chk { width: 20px; height: 20px; border: 2px solid var(--none); border-radius: 6px; background: none; padding: 0; display: grid; place-items: center; color: #fff; }
   .row .chk.p-high { border-color: var(--high); } .row .chk.p-mid { border-color: var(--mid); } .row .chk.p-low { border-color: var(--low); }
   .row .chk.on { background: var(--low); border-color: var(--low); }
+  .row .chk.on::after { content: "✓"; font-size: 12px; font-weight: 800; }
+  .row .t { font-weight: 500; }
   .row.done .t { text-decoration: line-through; color: var(--muted); }
 
-  /* Matrix */
-  .matrix { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  .quad { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; min-height: 200px; display: flex; flex-direction: column; gap: 8px; }
-  .quad h3 { margin: 0 0 4px; font-size: 14px; }
+  /* Matritsa */
+  .matrix { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .quad { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; min-height: 200px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow); }
+  .quad h3 { margin: 0 0 2px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .quad h3 .sdot { width: 10px; height: 10px; border-radius: 50%; }
   .quad small { color: var(--muted); font-weight: 400; }
 
-  /* Drawer */
-  .backdrop { position: fixed; inset: 0; background: rgba(10,12,20,.35); display: none; }
+  /* ---------- Vazifa paneli (o'ngdan) ---------- */
+  .backdrop { position: fixed; inset: 0; background: rgba(20,18,16,.4); display: none; z-index: 40; }
   .backdrop.show { display: block; }
-  .drawer { position: fixed; top: 0; right: 0; height: 100vh; width: min(520px, 100vw); background: var(--panel); border-left: 1px solid var(--line); box-shadow: -10px 0 30px rgba(0,0,0,.12); transform: translateX(100%); transition: transform .2s ease; display: flex; flex-direction: column; z-index: 10; }
+  .drawer { position: fixed; top: 0; right: 0; height: 100vh; height: 100dvh; width: min(560px, 100vw); background: var(--panel); border-left: 1px solid var(--line); box-shadow: -10px 0 40px rgba(0,0,0,.14); transform: translateX(100%); transition: transform .22s ease; display: flex; flex-direction: column; z-index: 41; }
   .drawer.show { transform: none; }
-  .d-top { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); position: relative; }
+  .drawer:not(.show) { box-shadow: none; visibility: hidden; transition: transform .22s ease, visibility 0s .22s; }
+  #tipBox:empty { display: none; }
+  .d-top { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--panel-2); }
   .d-top .sp { flex: 1; }
-  .d-body { padding: 16px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; flex: 1; }
-  .d-title { font-size: 20px; font-weight: 700; border: 0; outline: none; background: none; width: 100%; }
-  .d-desc { border: 1px solid transparent; border-radius: 8px; padding: 8px; background: var(--bg); min-height: 70px; resize: vertical; width: 100%; outline: none; }
-  .fields { display: grid; grid-template-columns: 130px 1fr; gap: 8px 12px; align-items: center; }
-  .fields label { color: var(--muted); font-size: 13px; }
-  .fields select, .fields input { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 8px; width: 100%; }
-  .section-t { font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: space-between; }
-  .check-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .d-top .id { font: 600 13px "JetBrains Mono", monospace; color: var(--muted); }
+  .d-body { padding: 20px 22px 28px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; flex: 1; }
+  .d-title { resize: none; overflow: hidden; line-height: 1.3; font-size: 22px; font-weight: 700; border: 1px solid transparent; border-radius: 10px; padding: 6px 8px; margin: -6px -8px 0; outline: none; background: none; width: calc(100% + 16px); }
+  .d-desc { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel-2); min-height: 80px; resize: vertical; width: 100%; outline: none; line-height: 1.5; }
+  .fields { display: grid; grid-template-columns: 140px 1fr; gap: 10px 14px; align-items: center; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .fields label { color: var(--muted); font-size: 14px; }
+  .fields select, .fields input { border: 1px solid var(--line-strong); background: var(--panel); border-radius: 9px; height: 38px; padding: 0 10px; width: 100%; outline: none; }
+  .section-t { font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .check-item { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--line); }
   .check-item.on span { text-decoration: line-through; color: var(--muted); }
-  .check-item .x { margin-left: auto; border: 0; background: none; color: var(--muted); }
-  .progress { height: 6px; background: var(--bg); border-radius: 99px; overflow: hidden; }
-  .progress > div { height: 100%; background: var(--low); }
-  .comment { background: var(--bg); border-radius: 8px; padding: 8px 10px; }
-  .comment b { font-size: 12px; } .comment time, .log time { color: var(--muted); font-size: 11px; margin-left: 6px; }
-  .log { font-size: 12px; color: var(--muted); padding: 3px 0; }
-  .inline-add { display: flex; gap: 6px; } .inline-add input { flex: 1; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 8px; }
+  .check-item .x { margin-left: auto; border: 0; background: none; color: var(--muted); border-radius: 6px; width: 28px; height: 28px; }
+  .check-item .x:hover { background: var(--high-bg); color: var(--high); }
+  .progress { height: 8px; background: var(--track); border-radius: 99px; overflow: hidden; }
+  .progress > div { height: 100%; background: var(--gold); border-radius: 99px; transition: width .2s; }
+  .comment { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .comment b { font-size: 13px; } .comment time, .log time { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .log { font-size: 13px; color: var(--muted); padding: 6px 0 6px 14px; border-left: 2px solid var(--line); position: relative; }
+  .log::before { content: ""; position: absolute; left: -5px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+  .inline-add { display: flex; gap: 8px; } .inline-add input { flex: 1; min-width: 0; border: 1px solid var(--line-strong); background: var(--panel); border-radius: 9px; height: 40px; padding: 0 12px; outline: none; }
 
-  /* Popovers */
-  .pop { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.18); padding: 8px; z-index: 30; display: none; }
+  /* ---------- Popoverlar ---------- */
+  .pop { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-lg); padding: 8px; z-index: 50; display: none; }
   .pop.show { display: block; }
-  .pop .opt { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 8px 12px; border-radius: 8px; text-align: left; }
-  .pop .opt:hover { background: var(--bg); }
-  .pop .opt.sel { color: #3b82f6; }
-  .datepop { width: 320px; padding: 14px; }
-  .datepop .seg { width: 100%; display: flex; } .datepop .seg button { flex: 1; }
-  .quickdates { display: flex; justify-content: space-around; margin: 12px 0; }
-  .quickdates button { border: 0; background: none; font-size: 20px; padding: 6px 10px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-  .quickdates button small { font-size: 10px; color: var(--muted); }
-  .quickdates button:hover { background: var(--bg); }
-  .dp-row { display: grid; grid-template-columns: 80px 1fr 1fr; gap: 6px; align-items: center; margin: 6px 0; }
-  .dp-row input, .dp-row select { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px; width: 100%; }
-  .dp-foot { display: flex; gap: 8px; margin-top: 12px; } .dp-foot .btn { flex: 1; }
-  .dp-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: 13px; }
-  .dp-cal .h { color: var(--muted); font-size: 11px; padding: 4px 0; }
-  .dp-cal button { border: 0; background: none; padding: 6px 0; border-radius: 50%; }
+  .pop .opt { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 0 12px; height: 40px; border-radius: 9px; text-align: left; text-decoration: none; color: var(--text); white-space: nowrap; }
+  .pop .opt:hover { background: var(--gold-softer); }
+  .pop .opt.sel { background: var(--gold-soft); font-weight: 600; }
+  .pop .opt.danger { color: var(--high); }
+  .pop .opt.danger:hover { background: var(--high-bg); }
+  .pop hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
+  .userpop { width: 280px; }
+  .userpop .who { display: flex; gap: 12px; align-items: center; padding: 10px 12px 12px; }
+  .userpop .who b { display: block; } .userpop .who small { color: var(--muted); font-size: 13px; }
+  .datepop { width: 340px; padding: 16px; }
+  .datepop .seg { width: 100%; display: flex; } .datepop .seg button { flex: 1; justify-content: center; }
+  .quickdates { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 12px 0; }
+  .quickdates button { border: 1px solid var(--line); background: var(--panel-2); font-size: 20px; padding: 8px 4px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .quickdates button small { font-size: 11px; color: var(--muted); font-weight: 500; }
+  .quickdates button:hover { border-color: var(--gold); background: var(--gold-softer); }
+  .dp-row { display: grid; grid-template-columns: 92px 1fr 1fr; gap: 6px; align-items: center; margin: 8px 0; font-size: 14px; }
+  .dp-row input, .dp-row select { border: 1px solid var(--line-strong); background: var(--panel); border-radius: 9px; height: 36px; padding: 0 8px; width: 100%; outline: none; }
+  .dp-foot { display: flex; gap: 8px; margin-top: 14px; } .dp-foot .btn { flex: 1; }
+  .dp-cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: 13.5px; }
+  .dp-cal .h { color: var(--muted); font-size: 11.5px; padding: 4px 0; font-weight: 600; }
+  .dp-cal button { border: 0; background: none; height: 36px; border-radius: 10px; }
+  .dp-cal button:hover { background: var(--gold-softer); }
   .dp-cal button.muted { color: var(--muted); opacity: .5; }
-  .dp-cal button.today { background: var(--bg); font-weight: 700; }
-  .dp-cal button.sel { background: var(--accent); color: #fff; }
-  .dp-month { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 6px; font-weight: 600; }
-  .dp-month button { border: 0; background: none; padding: 2px 8px; }
+  .dp-cal button.today { box-shadow: inset 0 0 0 1.5px var(--gold); font-weight: 700; }
+  .dp-cal button.sel { background: var(--charcoal); color: #fff; font-weight: 700; }
+  body.dark .dp-cal button.sel { background: var(--gold); color: #2b2926; }
+  .dp-month { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 6px; font-weight: 700; }
+  .dp-month button { border: 0; background: none; width: 32px; height: 32px; border-radius: 8px; font-size: 18px; }
+  .dp-month button:hover { background: var(--bg); }
 
-  /* Toasts */
-  .toasts { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 50; width: min(460px, 92vw); }
-  .toast { background: #0f3a33; color: #b9f3e4; border-left: 4px solid #2dd4bf; border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 8px; }
-  .toast.info { background: #1e2433; color: #dde3f5; border-left-color: var(--accent); }
+  /* ---------- Toastlar ---------- */
+  .toasts { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 10px; z-index: 70; width: min(440px, calc(100vw - 32px)); }
+  .toast { background: #2f2d2b; color: #f3efe7; border-left: 4px solid var(--low); border-radius: 12px; padding: 12px 14px; box-shadow: 0 12px 32px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 10px; animation: tin .2s ease; font-size: 14.5px; }
+  @keyframes tin { from { transform: translateY(8px); opacity: 0; } }
+  .toast.info { border-left-color: var(--gold); }
+  .toast.err { border-left-color: var(--high); background: #3a2422; color: #ffe1dd; }
   .toast .tb { display: flex; gap: 10px; align-items: flex-start; }
   .toast .tb span { flex: 1; }
-  .toast button.close { border: 0; background: none; color: inherit; opacity: .7; }
-  .toast .act { border: 1px solid #2dd4bf; background: none; color: #5eead4; border-radius: 8px; padding: 7px; font-weight: 600; }
+  .toast button.close { border: 0; background: none; color: inherit; opacity: .7; width: 24px; height: 24px; border-radius: 6px; }
+  .toast button.close:hover { opacity: 1; background: rgba(255,255,255,.1); }
+  .toast .act { border: 0; background: var(--gold); color: #2b2926; border-radius: 9px; height: 36px; font-weight: 700; }
+  .toast .act:hover { background: var(--gold-hover); }
 
-  .empty { color: var(--muted); text-align: center; padding: 24px; font-size: 13px; }
-  .rules { font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
-  .rules div::before { content: "⚡ "; }
+  .empty { color: var(--muted); text-align: center; padding: 24px 12px; font-size: 14px; }
+  .col .empty { border: 1.5px dashed var(--line-strong); border-radius: 12px; padding: 22px 12px; font-size: 13px; }
+  .empty-big { text-align: center; padding: 44px 20px; color: var(--muted); }
+  .empty-big .e { font-size: 40px; margin-bottom: 6px; }
+  .empty-big b { display: block; color: var(--text); font-size: 17px; margin-bottom: 4px; }
 
-  @media (max-width: 860px) {
-    .app { grid-template-columns: 1fr; }
-    aside { display: none; }
-    .board { grid-template-columns: repeat(4, 260px); }
-    .matrix { grid-template-columns: 1fr; }
-    .search { width: 100%; }
-  }
-  /* Haqiqiy ilova uchun qo'shimchalar */
-  .login { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
-  .login-card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 32px; width: min(420px, 100%); text-align: center; display: flex; flex-direction: column; gap: 14px; }
-  .login-card .logo { width: 56px; height: 56px; border-radius: 16px; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 22px; margin: 0 auto; }
-  .login-card h2 { margin: 0; }
-  .login-card p { margin: 0; color: var(--muted); line-height: 1.5; }
-  .btn.tg { background: #229ed9; border-color: #229ed9; color: #fff; font-weight: 600; padding: 11px 16px; font-size: 15px; text-decoration: none; display: inline-block; }
-  .wait { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: 13px; }
-  .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: rot .8s linear infinite; }
+  /* ---------- Kirish sahifasi ---------- */
+  .login { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .login-brand { background: var(--charcoal); color: #fff; padding: 48px; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; position: relative; overflow: hidden; }
+  .login-brand::after { content: ""; position: absolute; right: -120px; bottom: -120px; width: 420px; height: 420px; border-radius: 50%; border: 60px solid rgba(242,178,51,.08); }
+  .login-brand h1 { font-size: 40px; line-height: 1.15; margin: 0 0 14px; max-width: 520px; letter-spacing: -.01em; }
+  .login-brand h1 em { color: var(--gold); font-style: normal; }
+  .login-brand p { color: rgba(255,255,255,.7); font-size: 17px; max-width: 480px; margin: 0; line-height: 1.55; }
+  .login-brand ul { list-style: none; padding: 0; margin: 28px 0 0; display: grid; gap: 12px; color: rgba(255,255,255,.85); }
+  .login-brand li { display: flex; gap: 12px; align-items: center; }
+  .login-brand li span { width: 32px; height: 32px; border-radius: 9px; background: rgba(242,178,51,.15); color: var(--gold); display: grid; place-items: center; flex: none; }
+  .login-brand small { color: rgba(255,255,255,.45); position: relative; z-index: 1; }
+  .login-side { display: grid; place-items: center; padding: 24px; background: var(--bg); }
+  .login-card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 36px 32px; width: min(440px, 100%); text-align: center; display: flex; flex-direction: column; gap: 16px; }
+  .login-card .lmark { width: 64px; height: 64px; border-radius: 16px; background: var(--charcoal); display: grid; place-items: center; margin: 0 auto 4px; }
+  .login-card h2 { margin: 0; font-size: 24px; }
+  .login-card p { margin: 0; color: var(--muted); line-height: 1.55; }
+  .login-card .steps { text-align: left; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 0; color: var(--muted); font-size: 14px; display: grid; gap: 6px; padding-left: 34px; }
+  .btn.tg { background: #229ed9; border-color: #229ed9; color: #fff; height: 48px; font-size: 16px; text-decoration: none; }
+  .btn.tg:hover { background: #1c8cc2; border-color: #1c8cc2; }
+  .wait { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--muted); font-size: 14px; }
+  .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--gold); animation: rot .8s linear infinite; display: inline-block; }
   @keyframes rot { to { transform: rotate(360deg); } }
-  .loading { position: fixed; top: 0; left: 0; height: 3px; background: var(--accent); z-index: 60; width: 0; opacity: 0; transition: width .3s, opacity .3s; }
+  .loading { position: fixed; top: 0; left: 0; height: 3px; background: var(--gold); z-index: 80; width: 0; opacity: 0; transition: width .3s, opacity .3s; }
   .loading.on { width: 70%; opacity: 1; }
-  .parsed { display: flex; gap: 6px; flex-wrap: wrap; min-height: 20px; margin-top: -6px; }
-  .parsed .chip { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
-  .me-card { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
-  .me-card small { display: block; color: var(--muted); font-size: 11.5px; }
-  .bell { position: relative; }
+
   /* Taymer */
-  .tpill { display: none; align-items: center; gap: 8px; border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 4px 4px 4px 12px; max-width: 320px; cursor: pointer; }
+  .tpill { display: none; align-items: center; gap: 8px; border: 1.5px solid var(--gold); background: var(--gold-softer); color: var(--gold-text); border-radius: 999px; padding: 4px 4px 4px 12px; max-width: 320px; cursor: pointer; height: 40px; }
   .tpill.show { display: flex; }
-  .tpill b { font-variant-numeric: tabular-nums; }
-  .tpill span { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
-  .tpill button { border: 0; background: var(--panel); color: var(--high); width: 28px; height: 28px; border-radius: 50%; flex: none; }
-  .chip.run { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-soft); font-weight: 600; }
+  .tpill b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tpill span { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
+  .tpill button { border: 0; background: var(--panel); color: var(--high); width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; }
+  .chip.run { color: var(--gold-text); border-color: var(--gold-border); background: var(--gold-softer); font-weight: 600; }
   .chip.over { color: var(--high); border-color: color-mix(in srgb, var(--high) 40%, transparent); }
-  .rdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 4px; animation: blink 1.2s infinite; }
+  .rdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--gold-active); margin-right: 2px; animation: blink 1.2s infinite; }
   @keyframes blink { 50% { opacity: .25; } }
-  .timer-row { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
-  .timer-row .big { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .timer-row small { display: block; color: var(--muted); font-size: 12px; }
-  .btn.stop { background: color-mix(in srgb, var(--high) 12%, transparent); border-color: color-mix(in srgb, var(--high) 40%, transparent); color: var(--high); font-weight: 600; }
+  .timer-row { display: flex; align-items: center; gap: 14px; margin-top: 10px; flex-wrap: wrap; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .timer-row .big { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; font-family: "JetBrains Mono", Consolas, monospace; }
+  .timer-row small { display: block; color: var(--muted); font-size: 12.5px; }
+  .btn.stop { background: var(--high-bg); border-color: color-mix(in srgb, var(--high) 40%, transparent); color: var(--high); }
   .progress.over > div { background: var(--high); }
-  .te { display: flex; gap: 8px; font-size: 12px; color: var(--muted); padding: 3px 0; } .te span { flex: 1; } .te .x { border: 0; background: none; color: var(--muted); cursor: pointer; }
-  .bell .badge { position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; border-radius: 9px; background: var(--high); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
-  .notes { width: 380px; max-height: 70vh; overflow-y: auto; }
-  .note-item { padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45; cursor: pointer; }
-  .note-item:hover { background: var(--bg); }
-  .note-item.unread { border-left: 3px solid var(--accent); }
-  .note-item time { display: block; color: var(--muted); font-size: 11px; margin-top: 4px; }
+  .te { display: flex; gap: 8px; font-size: 13px; color: var(--muted); padding: 4px 0; align-items: center; } .te span { flex: 1; } .te .x { border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 6px; }
+  .badge { position: absolute; top: 4px; right: 4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--high); color: #fff; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; border: 2px solid var(--panel); }
+  .notes { width: 400px; max-height: 70vh; overflow-y: auto; }
+  .note-item { padding: 10px 12px; border-radius: 10px; font-size: 14px; line-height: 1.45; cursor: pointer; }
+  .note-item:hover { background: var(--gold-softer); }
+  .note-item.unread { background: var(--gold-softer); box-shadow: inset 3px 0 0 var(--gold); }
+  .note-item time { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
   .ro { pointer-events: none; opacity: .7; }
-  .banner { background: var(--accent-soft); color: var(--text); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
-  table.rep { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-  table.rep th, table.rep td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; font-size: 13.5px; }
-  table.rep th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; background: color-mix(in srgb, var(--panel) 60%, var(--bg)); }
+  .banner { background: var(--gold-softer); border: 1px solid var(--gold-border); color: var(--text); border-radius: 10px; padding: 10px 14px; font-size: 14px; }
+  .count { color: var(--muted); font-size: 13px; }
+
+  /* Jadval va hisobot */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow); }
+  table.rep { width: 100%; border-collapse: collapse; background: var(--panel); }
+  table.rep th, table.rep td { padding: 12px 16px; border-bottom: 1px solid var(--line); text-align: left; font-size: 14.5px; white-space: nowrap; }
+  table.rep tbody tr:last-child td { border-bottom: 0; }
+  table.rep tbody tr:hover { background: var(--gold-softer); }
+  table.rep th { color: var(--text); font-weight: 600; font-size: 13.5px; background: #f4f1ea; }
+  body.dark table.rep th { background: var(--panel-2); }
   table.rep td.num, table.rep th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .bar { height: 6px; background: var(--bg); border-radius: 99px; overflow: hidden; min-width: 60px; } .bar div { height: 100%; }
-  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
-  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
-  .kpi b { display: block; font-size: 26px; margin-top: 4px; font-variant-numeric: tabular-nums; }
-  .kpi span { color: var(--muted); font-size: 12.5px; }
-  .modal-bg { position: fixed; inset: 0; background: rgba(10,12,20,.45); display: none; place-items: center; z-index: 40; }
+  .bar { height: 8px; background: var(--track); border-radius: 99px; overflow: hidden; min-width: 80px; } .bar div { height: 100%; border-radius: 99px; }
+  .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); }
+  .kpi b { display: block; font-size: 30px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi span { color: var(--muted); font-size: 14.5px; }
+  .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(20,18,16,.45); display: none; place-items: center; z-index: 60; padding: 16px; }
   .modal-bg.show { display: grid; }
-  .modal { background: var(--panel); border-radius: 16px; padding: 22px; width: min(460px, 92vw); display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
-  .modal h3 { margin: 0; }
-  .modal input, .modal select { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 10px; width: 100%; }
-  .linkbox { word-break: break-all; background: var(--bg); border: 1px dashed var(--accent); border-radius: 10px; padding: 10px; font-size: 13px; }
-  .tag-ok { color: var(--low); } .tag-wait { color: var(--muted); }
-  @media (max-width: 860px) { .kpis { grid-template-columns: 1fr 1fr; } }
+  .modal { background: var(--panel); border-radius: 18px; padding: 24px; width: min(480px, 100%); display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow-lg); max-height: 90vh; overflow-y: auto; }
+  .modal h3 { margin: 0 0 4px; font-size: 20px; }
+  .modal input, .modal select { border: 1px solid var(--line-strong); background: var(--panel); border-radius: 10px; height: 42px; padding: 0 12px; width: 100%; outline: none; }
+  .modal label { font-size: 13.5px; color: var(--muted); font-weight: 500; margin-bottom: -6px; }
+  .linkbox { word-break: break-all; background: var(--gold-softer); border: 1px dashed var(--gold); border-radius: 10px; padding: 12px; font-size: 13.5px; font-family: "JetBrains Mono", Consolas, monospace; }
+  .tag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 99px; font-size: 13px; font-weight: 600; }
+  .tag-ok { background: var(--low-bg); color: var(--low); } .tag-wait { background: var(--track); color: var(--muted); }
+  .role-tag { background: var(--gold-softer); color: var(--gold-text); border: 1px solid var(--gold-border); }
+
+  /* ---------- Moslashuvchanlik ---------- */
+  @media (max-width: 1200px) {
+    .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 991px) {
+    body, body.narrow { --sider-w: 280px; }
+    .sider { transform: translateX(-100%); box-shadow: 10px 0 40px rgba(0,0,0,.3); }
+    body.menu-open .sider { transform: none; }
+    body.menu-open .sider-mask { display: block; }
+    body.narrow .sider-logo { justify-content: flex-start; padding: 20px 20px 16px; }
+    body.narrow .side-title { visibility: visible; height: auto; margin: 18px 12px 6px; }
+    body.narrow .side-item { justify-content: flex-start; padding: 0 14px; }
+    body.narrow .side-item .lbl, body.narrow .side-item .cnt, body.narrow .side-btn span { display: initial; }
+    .main-wrap { margin-left: 0; }
+    .collapse-btn, #collapseTop { display: none !important; }
+    .menu-btn { display: inline-flex; }
+    .content { padding: 18px 16px 28px; gap: 16px; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .board { grid-template-columns: repeat(4, 280px); scroll-snap-type: x mandatory; margin: 0 -16px; padding: 0 16px 8px; }
+    .col { scroll-snap-align: start; }
+    .matrix { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 720px) {
+    .header { padding: 0 12px; gap: 6px; }
+    .header .date, .user-btn .txt { display: none; }
+    .page-head h1 { font-size: 24px; }
+    .page-head p { font-size: 15px; }
+    .stat { padding: 16px; } .stat b { font-size: 28px; } .stat span { font-size: 14px; padding-right: 40px; } .stat small { font-size: 12.5px; }
+    .stat .sic { width: 38px; height: 38px; top: 14px; right: 14px; } .stat .sic svg.i { width: 20px; height: 20px; }
+    .panel-head, .panel-body { padding-left: 14px; padding-right: 14px; }
+    .search, .search input { width: 100%; }
+    .search { flex: 1 1 100%; order: 3; }
+    .seg { overflow-x: auto; max-width: 100%; }
+    .seg button .vl { display: none; }
+    .tabs { flex-wrap: nowrap; overflow-x: auto; margin: 0 -14px; padding: 0 14px 2px; scrollbar-width: none; }
+    .tab { flex: none; }
+    .notice { padding: 14px; flex-wrap: wrap; } .notice .acts { width: 100%; justify-content: flex-end; }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .fields { grid-template-columns: 1fr; gap: 4px; } .fields label { margin-top: 6px; }
+    .login { grid-template-columns: 1fr; }
+    .login-brand { display: none; }
+    .tpill span { display: none; }
+    .toasts { right: 16px; bottom: 16px; }
+    .notes, .userpop { width: calc(100vw - 24px); }
+  }
 </style>
 </head>
 <body>
 <div class="loading" id="loading"></div>
 
 <div class="login" id="login" style="display:none">
-  <div class="login-card" id="loginCard"></div>
+  <div class="login-brand">
+    <div id="loginLogo"></div>
+    <div>
+      <h1>Vazifalar ko'z oldingizda, <em>bajarilishi nazorat ostida</em></h1>
+      <p>IT-Line maktabi jamoasi uchun topshiriqlar platformasi: har bir vazifa qayd etiladi, mas'ul belgilanadi, muddati kuzatiladi.</p>
+      <ul>
+        <li><span>▦</span>Kanban doska, ro'yxat va Eyzenxauer matritsasi</li>
+        <li><span>✈</span>Telegram orqali eslatma va tezkor javob tugmalari</li>
+        <li><span>⏱</span>Taymer, hisobot va o'z vaqtida bajarish foizi</li>
+      </ul>
+    </div>
+    <small>© IT-Line School</small>
+  </div>
+  <div class="login-side"><div class="login-card" id="loginCard"></div></div>
 </div>
 
-<div class="app" id="app" style="display:none">
-  <aside>
-    <div class="brand"><div class="logo">IT</div> IT-Line Vazifalar</div>
-    <div>
-      <div class="side-title">Doskalar</div>
+<div id="app" style="display:none">
+  <aside class="sider" id="sider" aria-label="Asosiy menyu">
+    <button class="sider-logo" data-board="all" aria-label="Bosh sahifa" id="siderLogo"></button>
+    <nav class="sider-nav">
       <div id="boardList"></div>
+      <div id="mgrNav"></div>
+    </nav>
+    <div class="sider-foot collapse-btn">
+      <button class="side-btn" id="collapseBtn"></button>
     </div>
-    <div id="mgrNav"></div>
-    <div>
-      <div class="side-title">Avtomatlashtirish</div>
-      <div class="rules">
-        <div>"Bajarildi"ga o'tsa → bergan xodimga Telegram xabari</div>
-        <div>Muddat o'tsa → "Dolzarb"ga ko'tariladi</div>
-        <div>Checklist to'lsa → "Tekshiruvda"ga o'tadi</div>
-        <div>"Jarayonda": har xodimga 3 tadan ko'p emas</div>
-      </div>
-    </div>
-    <div class="side-foot">
-      <div class="me-card" id="meCard"></div>
-      <a class="side-item" id="erpLink" style="display:none;text-decoration:none;color:inherit" href="#">🏫 ITLINE platformasi</a>
-      <button class="side-item" id="themeBtn">🌙 Qorong'i rejim</button>
-      <button class="side-item" id="logoutBtn">⎋ Chiqish</button>
+    <div class="sider-foot">
+      <button class="side-btn logout" id="logoutBtn" title="Chiqish"></button>
+      <div class="ver" title="Platforma versiyasi">v2.0</div>
     </div>
   </aside>
+  <div class="sider-mask" id="siderMask"></div>
 
-  <main>
-    <div class="topbar">
-      <h1 id="boardTitle">Vazifalar</h1>
-      <input class="search" id="search" placeholder="🔍 Vazifani topish" />
-      <select class="btn" id="sortSel" title="Saralash">
-        <option value="due">Saralash: muddat</option>
-        <option value="priority">Saralash: ustuvorlik</option>
-        <option value="created">Saralash: yangilari</option>
-      </select>
-      <div class="seg" id="viewSeg">
-        <button data-view="board" class="active">▦ Doska</button>
-        <button data-view="list">☰ Ro'yxat</button>
-        <button data-view="matrix">⊞ Matritsa</button>
-      </div>
-      <div class="tpill" id="tpill" title="Vazifani ochish"><b id="tpillTime">0:00</b><span id="tpillTitle"></span><button id="tpillStop" title="To'xtatish">⏹</button></div>
-      <button class="btn icon bell" id="bellBtn" title="Bildirishnomalar">🔔<span class="badge" id="bellBadge" style="display:none"></span></button>
-    </div>
+  <div class="main-wrap">
+    <header class="header">
+      <button class="menu-btn" id="menuBtn" aria-label="Menyuni ochish"></button>
+      <button class="hbtn" id="collapseTop"></button>
+      <span class="date" id="todayDate"></span>
+      <span class="sp"></span>
+      <div class="tpill" id="tpill" title="Vazifani ochish"><b id="tpillTime">0:00</b><span id="tpillTitle"></span><button id="tpillStop" title="Taymerni to'xtatish" aria-label="Taymerni to'xtatish">⏹</button></div>
+      <button class="hbtn" id="bellBtn" title="Bildirishnomalar" aria-label="Bildirishnomalar"><span id="bellIcon"></span><span class="badge" id="bellBadge" style="display:none"></span></button>
+      <button class="user-btn" id="userBtn" aria-label="Mening profilim"></button>
+    </header>
 
-    <div id="taskArea">
-      <div class="tabs" id="tabs"></div>
-      <div class="quick" style="margin-top:14px">
-        <input id="quickInput" placeholder="Tez qo'shish: ertaga 15:00 dars jadvalini tayyorlash @Aziz !dolzarb #o'quv ~2s" autocomplete="off" />
-        <button class="btn icon" id="micBtn" title="Ovoz bilan qo'shish">🎤</button>
-        <button class="btn primary" id="quickAdd">+ Qo'shish</button>
+    <main class="content">
+      <div class="page-head"><h1 id="pageTitle"></h1><p id="pageSub"></p></div>
+      <div id="tipBox"></div>
+
+      <div id="taskArea" style="display:flex;flex-direction:column;gap:20px">
+        <div class="stats" id="stats"></div>
+        <section class="panel">
+          <div class="panel-head">
+            <h2 id="boardTitle">Vazifalar</h2>
+            <label class="search"><span id="searchIcon"></span><input id="search" placeholder="Vazifani topish" aria-label="Vazifani topish" /><kbd>/</kbd></label>
+            <select class="btn" id="sortSel" title="Saralash" aria-label="Saralash">
+              <option value="due">Saralash: muddat</option>
+              <option value="priority">Saralash: ustuvorlik</option>
+              <option value="created">Saralash: yangilari</option>
+            </select>
+            <div class="seg" id="viewSeg" role="tablist" aria-label="Ko'rinish"></div>
+          </div>
+          <div class="panel-body">
+            <div class="tabs" id="tabs"></div>
+            <div class="quick-wrap">
+              <div class="quick">
+                <span id="plusIcon" style="display:contents"></span>
+                <input id="quickInput" placeholder="Yangi vazifa: ertaga 15:00 dars jadvalini tayyorlash @Aziz !dolzarb" autocomplete="off" aria-label="Tez qo'shish" />
+                <button class="btn icon ghost" id="micBtn" title="Ovoz bilan qo'shish" aria-label="Ovoz bilan qo'shish">🎤</button>
+                <button class="btn primary" id="quickAdd">Qo'shish</button>
+              </div>
+              <div class="parsed" id="parsed"></div>
+              <div class="hint">
+                <code>bugun</code> <code>ertaga</code> <code>15:00</code> — muddat ·
+                <code>@ism</code> — mas'ul · <code>!dolzarb</code> <code>!orta</code> <code>!quyi</code> — ustuvorlik ·
+                <code>#teg</code> · <code>~2s</code> <code>~30d</code> — taxminiy vaqt · <b>Enter</b> — qo'shish
+              </div>
+            </div>
+          </div>
+        </section>
+        <div id="view"></div>
       </div>
-      <div class="parsed" id="parsed" style="margin-top:8px"></div>
-      <div class="hint" style="margin-top:6px">
-        <code>bugun</code>/<code>ertaga</code>/<code>15:00</code> muddat ·
-        <code>@ism</code> mas'ul · <code>!dolzarb</code> <code>!orta</code> <code>!quyi</code> ustuvorlik ·
-        <code>#teg</code> · <code>~2s</code> / <code>~30d</code> taxminiy vaqt
-      </div>
-      <div id="view" style="margin-top:14px"></div>
-    </div>
-    <div id="pageArea" style="display:none"></div>
-  </main>
+      <div id="pageArea" style="display:none"></div>
+    </main>
+  </div>
 </div>
 
 <div class="backdrop" id="backdrop"></div>
-<div class="drawer" id="drawer"></div>
+<div class="drawer" id="drawer" role="dialog" aria-label="Vazifa"></div>
 <div class="pop" id="prioPop"></div>
 <div class="pop datepop" id="datePop"></div>
 <div class="pop notes" id="notesPop"></div>
-<div class="modal-bg" id="modalBg"><div class="modal" id="modal"></div></div>
-<div class="toasts" id="toasts"></div>
+<div class="pop userpop" id="userPop"></div>
+<div class="modal-bg" id="modalBg"><div class="modal" id="modal" role="dialog"></div></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script>
 /* =====================================================================
@@ -334,7 +556,7 @@ const ACTION = { created: "yaratdi", updated: "o'zgartirdi", status: "holat", au
 const TOKEN_KEY = "itline-token";
 let TOKEN = localStorage.getItem(TOKEN_KEY);
 const S = { me: null, users: [], boards: [], departments: [], tasks: [], counts: {}, botUsername: null, timer: null };
-const ui = { page: "tasks", board: "all", view: localStorage.getItem("itline-view") || "board", tab: "active", collapsed: {}, dark: localStorage.getItem("itline-theme") === "dark" };
+const ui = { page: "tasks", board: "all", view: localStorage.getItem("itline-view") || "board", tab: "active", collapsed: {}, dark: localStorage.getItem("itline-theme") === "dark", narrow: localStorage.getItem("itline-sider") === "narrow" };
 
 /* ---------- Yordamchilar ---------- */
 const $ = s => document.querySelector(s);
@@ -345,6 +567,81 @@ const avatar = id => { const u = userById(id); return `<span class="avatar" styl
 const flagSvg = p => `<svg width="14" height="14" viewBox="0 0 24 24" fill="${PRIO[p].color}" style="vertical-align:-2px"><path d="M5 21V4h11l-1.5 4L16 12H7v9z"/></svg>`;
 const isToday = t => t.due_at && sod(t.due_at) === today0();
 const debounce = (fn, ms) => { let h; return (...a) => { clearTimeout(h); h = setTimeout(() => fn(...a), ms); }; };
+
+/* ---------- Brend: logo va ikonlar (ITLINE School platformasi bilan bir xil) ---------- */
+const MARK_PATHS = [
+  "M38 7 H10 A6 6 0 0 0 4 13 V54 A6 6 0 0 0 10 60 H54 A6 6 0 0 0 60 54 V33", // ramka
+  "M24.5 39.5 L57.5 6.5", // strelka tanasi
+  "M42 3.5 H56.5 A4 4 0 0 1 60.5 7.5 V22", // strelka uchi
+];
+function logoSvg({ height = 38, onDark = true, markOnly = false } = {}) {
+  const text = onDark ? "#ffffff" : "#2f2d2b";
+  return `<svg height="${height}" viewBox="${markOnly ? "-2 -2 68 68" : "-2 -2 240 68"}" role="img" aria-label="ITLINE School" style="display:block;max-width:100%">
+    <g fill="none" stroke="#f2b233" stroke-width="6" stroke-linecap="butt" stroke-linejoin="round">${MARK_PATHS.map(d => `<path d="${d}"/>`).join("")}</g>
+    ${markOnly ? "" : `<text x="76" y="41" fill="${text}" font-family="'JetBrains Mono', Consolas, monospace" font-weight="700" font-size="34" letter-spacing="1">ITLINE</text>
+    <text x="110" y="58" fill="${text}" font-family="'JetBrains Mono', Consolas, monospace" font-weight="500" font-size="11" letter-spacing="6">SCHOOL</text>`}
+  </svg>`;
+}
+const IC = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>',
+  chart: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14.8c2 .6 3.2 2.3 3.5 5.2"/>',
+  fold: '<path d="M3 6h18"/><path d="M11 12h10"/><path d="M3 18h18"/><path d="m7 9-3 3 3 3"/>',
+  unfold: '<path d="M3 6h18"/><path d="M3 12h10"/><path d="M3 18h18"/><path d="m17 9 3 3-3 3"/>',
+  menu: '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
+  logout: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9 16l-4-4 4-4"/><path d="M5 12h11"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  plus: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  board: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="10" rx="1.5"/><rect x="17" y="4" width="4" height="13" rx="1.5"/>',
+  list: '<path d="M9 6h12"/><path d="M9 12h12"/><path d="M9 18h12"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+  grid: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 3v4M16 3v4"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6"/><path d="M12 16.5v.5"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  school: '<path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c2 2 10 2 12 0v-5"/>',
+  bulb: '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.7.5 1 1.2 1 2.1h5c0-.9.3-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  right: '<path d="m9 6 6 6-6 6"/>',
+};
+const icon = (n, size) => `<svg class="i" viewBox="0 0 24 24"${size ? ` style="width:${size}px;height:${size}px"` : ""} aria-hidden="true">${IC[n]}</svg>`;
+const STATUS_COLOR = { new: "var(--none)", doing: "var(--info)", review: "var(--mid)", done: "var(--low)" };
+const WEEKDAYS = ["Yakshanba", "Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba"];
+const todayLabel = () => { const p = parts(Date.now()); return `${WEEKDAYS[p.wd]}, ${p.d} ${MONTHS_FULL[p.mo]} ${p.y}`; };
+const greeting = () => { const h = parts(Date.now()).h; return h < 5 ? "Xayrli tun" : h < 11 ? "Xayrli tong" : h < 17 ? "Xayrli kun" : h < 22 ? "Xayrli kech" : "Xayrli tun"; };
+const firstName = n => String(n || "").trim().split(/\s+/)[0] || "";
+function setHead(title, sub) { $("#pageTitle").textContent = title; $("#pageSub").textContent = sub || ""; }
+
+/* "Bilasizmi?" maslahatlari: platformaning imkoniyatlarini yangi foydalanuvchiga ko'rsatadi */
+const TIPS = [
+  "Bir qatorda yozing: <code>ertaga 15:00 hisobot @Aziz !dolzarb #o'quv ~2s</code> — muddat, mas'ul, ustuvorlik, teg va taxminiy vaqt o'zi ajratiladi.",
+  "Kartani sichqoncha bilan boshqa ustunga sudrab tashlasangiz, vazifa holati o'zgaradi va tarixga yoziladi.",
+  "Vazifa «Bajarildi»ga o'tsa, uni bergan xodimga Telegram orqali xabar boradi.",
+  "Muddat o'tib ketsa, vazifa ustuvorligi avtomatik «Dolzarb»ga ko'tariladi.",
+  "Checklistdagi barcha qadamlar belgilansa, vazifa o'zi «Tekshiruvda» ustuniga o'tadi.",
+  "«Jarayonda» ustunida bir xodimda 3 tadan ortiq vazifa bo'lmaydi — ish taqsimoti tekis turadi.",
+  "Vazifani ochib <b>▶ Boshlash</b>ni bossangiz, taymer sarflangan vaqtni o'zi yozadi.",
+  "Klaviatura: <code>/</code> — qidiruv, <code>N</code> — yangi vazifa, <code>Esc</code> — ochiq oynani yopish.",
+  "🎤 tugmasi orqali vazifani ovoz bilan aytib qo'shish mumkin (Chrome yoki Edge'da).",
+];
+function renderTip() {
+  const box = $("#tipBox");
+  if (ui.page !== "tasks" || localStorage.getItem("itline-tips-off") === isoDate(Date.now())) { box.innerHTML = ""; return; }
+  const i = (Number(localStorage.getItem("itline-tip")) || 0) % TIPS.length;
+  box.innerHTML = `<div class="notice" role="note">
+    <span class="bulb">${icon("bulb")}</span>
+    <div class="body"><b>Bilasizmi?</b><div>${TIPS[i]}</div></div>
+    <div class="acts"><button class="btn sm" id="tipNext">Keyingisi ${icon("right", 16)}</button>
+      <button class="btn icon sm ghost" id="tipClose" title="Bugunga yopish" aria-label="Maslahatni yopish">${icon("close", 16)}</button></div>
+  </div>`;
+  $("#tipNext").onclick = () => { localStorage.setItem("itline-tip", i + 1); renderTip(); };
+  $("#tipClose").onclick = () => { localStorage.setItem("itline-tips-off", isoDate(Date.now())); renderTip(); };
+}
 
 /* ---------- API ---------- */
 let pending = 0;
@@ -375,10 +672,13 @@ async function act(fn, okText) {
 let pollTimer = null;
 function showLogin(msg) {
   $("#app").style.display = "none"; $("#login").style.display = "";
-  $("#loginCard").innerHTML = `<div class="logo">IT</div><h2>IT-Line Vazifalar</h2>
-    <p>Kirish uchun Telegram botimiz orqali tasdiqlang. Avval botga ulangan bo'lishingiz kerak.</p>
+  $("#loginLogo").innerHTML = logoSvg({ height: 46 });
+  $("#loginCard").innerHTML = `<div class="lmark">${logoSvg({ height: 36, markOnly: true })}</div><h2>Vazifalar platformasiga kirish</h2>
+    <p>Kirish Telegram botimiz orqali tasdiqlanadi — parol kerak emas.</p>
     ${msg ? `<div class="banner">${esc(msg)}</div>` : ""}
-    <button class="btn tg" id="tgLogin">✈️ Telegram orqali kirish</button>`;
+    <button class="btn tg" id="tgLogin">✈️ Telegram orqali kirish</button>
+    <ol class="steps"><li>Tugmani bosing — Telegram ochiladi</li><li>Botda <b>Start</b>, keyin <b>«✅ Ha, kiraman»</b>ni bosing</li><li>Shu sahifa o'zi ochiladi</li></ol>
+    <p style="font-size:13px">Botga hali ulanmaganmisiz? Rahbaringizdan taklif havolasini so'rang.</p>`;
   $("#tgLogin").onclick = startBotLogin;
 }
 async function startBotLogin() {
@@ -386,7 +686,7 @@ async function startBotLogin() {
   let r;
   try { r = await api("POST", "/auth/bot"); } catch (e) { showLogin(e.message); return; }
   window.open(r.url, "_blank");
-  $("#loginCard").innerHTML = `<div class="logo">IT</div><h2>Botda tasdiqlang</h2>
+  $("#loginCard").innerHTML = `<div class="lmark">${logoSvg({ height: 36, markOnly: true })}</div><h2>Botda tasdiqlang</h2>
     <p>Telegram ochildi. Botda <b>Start</b>, keyin <b>«✅ Ha, kiraman»</b> tugmasini bosing.</p>
     <a class="btn tg" href="${esc(r.url)}" target="_blank" rel="noopener">Telegram ochilmadimi? Shu yerni bosing</a>
     <p style="font-size:12.5px">Telefonda ochish uchun bu havolani o'zingizga yuboring:<br><span class="linkbox" style="display:inline-block;margin-top:6px">${esc(r.url)}</span></p>
@@ -433,34 +733,61 @@ async function refresh() {
 }
 
 /* ---------- Render ---------- */
+const meSub = () => { const me = S.me, dep = S.departments.find(d => d.id === me.department_id); return [me.position || ROLE[me.role], dep && dep.name].filter(Boolean).join(" · "); };
 function renderShell() {
   document.body.classList.toggle("dark", ui.dark);
-  $("#themeBtn").textContent = ui.dark ? "☀ Yorug' rejim" : "🌙 Qorong'i rejim";
-  $("#boardList").innerHTML = [{ id: "all", name: "Barcha vazifalar", color: "var(--muted)" }, ...S.boards].map(b =>
-    `<button class="side-item ${ui.page === "tasks" && String(ui.board) === String(b.id) ? "active" : ""}" data-board="${b.id}"><span><span class="dot" style="background:${esc(b.color || "var(--muted)")}"></span>${esc(b.name)}</span></button>`).join("");
+  document.body.classList.toggle("narrow", ui.narrow);
   const me = S.me;
+  $("#siderLogo").innerHTML = logoSvg({ height: ui.narrow ? 36 : 38, markOnly: ui.narrow });
+  const item = (attrs, active, ic, label, extra = "") => `<button class="side-item ${active ? "active" : ""}" ${attrs} title="${esc(label)}">${ic}<span class="lbl">${esc(label)}</span>${extra}</button>`;
+  const onTasks = ui.page === "tasks";
+  $("#boardList").innerHTML =
+    item('data-board="all"', onTasks && ui.board === "all", icon("home"), "Barcha vazifalar", S.counts.active ? `<span class="cnt">${S.counts.active}</span>` : "") +
+    (S.boards.length ? `<div class="side-title">Doskalar</div>` : "") +
+    S.boards.map(b => item(`data-board="${b.id}"`, onTasks && String(ui.board) === String(b.id), `<span class="dot" style="background:${esc(b.color || "var(--none)")}"></span>`, b.name)).join("");
   $("#mgrNav").innerHTML = me.role === "staff" ? "" : `<div class="side-title">Boshqaruv</div>
-    <button class="side-item ${ui.page === "reports" ? "active" : ""}" data-page="reports">📊 Hisobot</button>
-    <button class="side-item ${ui.page === "users" ? "active" : ""}" data-page="users">👥 Xodimlar</button>`;
-  const dep = S.departments.find(d => d.id === me.department_id);
-  if (S.erp && S.erp.url) { $("#erpLink").style.display = ""; $("#erpLink").href = S.erp.url; }
-  $("#meCard").innerHTML = `<span class="avatar" style="background:${esc(me.color || "#f57c00")}">${esc(initials(me.full_name))}</span>
-    <div style="min-width:0"><b>${esc(me.full_name)}</b><small>${esc([me.position || ROLE[me.role], dep && dep.name].filter(Boolean).join(" · "))}</small></div>`;
+    ${item('data-page="reports"', ui.page === "reports", icon("chart"), "Hisobot")}
+    ${item('data-page="users"', ui.page === "users", icon("users"), "Xodimlar")}`;
+  $("#collapseBtn").innerHTML = `${icon(ui.narrow ? "unfold" : "fold")}<span>${ui.narrow ? "Menyuni kengaytirish" : "Menyuni yig'ish"}</span>`;
+  $("#collapseBtn").title = ui.narrow ? "Menyuni kengaytirish" : "Menyuni yig'ish";
+  $("#collapseTop").innerHTML = icon(ui.narrow ? "unfold" : "fold", 22);
+  $("#collapseTop").title = $("#collapseBtn").title; $("#collapseTop").setAttribute("aria-label", $("#collapseBtn").title);
+  $("#logoutBtn").innerHTML = `${icon("logout")}<span>Chiqish</span>`;
+  $("#menuBtn").innerHTML = `${icon("menu")} Menyu`;
+  $("#todayDate").textContent = todayLabel();
+  $("#bellIcon").innerHTML = icon("bell", 22);
+  $("#userBtn").innerHTML = `<span class="me-av">${esc(initials(me.full_name).slice(0, 1))}</span>
+    <span class="txt"><b>${esc(me.full_name)}</b><small>${esc(meSub())}</small></span>`;
   const n = S.counts.unread || 0;
   $("#bellBadge").style.display = n ? "grid" : "none"; $("#bellBadge").textContent = n > 99 ? "99+" : n;
   renderTimer();
-  const onTasks = ui.page === "tasks";
-  $("#taskArea").style.display = onTasks ? "" : "none"; $("#pageArea").style.display = onTasks ? "none" : "";
-  ["#search", "#sortSel", "#viewSeg"].forEach(s => $(s).style.display = onTasks ? "" : "none");
+  $("#taskArea").style.display = onTasks ? "flex" : "none"; $("#pageArea").style.display = onTasks ? "none" : "";
+  if (onTasks) setHead(`${greeting()}, ${firstName(me.full_name)}!`, "Bugun nima qilamiz?");
+  renderTip();
+}
+function renderStats() {
+  const c = S.counts;
+  const tiles = [
+    ["active", "Faol vazifalar", c.active, "ochiq, bajarilmagan", "layers"],
+    ["mine", "Menga berilgan", c.mine, "siz mas'ul bo'lgan", "user"],
+    ["today", "Bugungi", c.today, "muddati bugun", "calendar"],
+    ["late", "Kechikkan", c.late, c.late ? "muddati o'tgan — e'tibor bering" : "hammasi o'z vaqtida 👍", c.late ? "alert" : "check"],
+  ];
+  $("#stats").innerHTML = tiles.map(([tab, label, v, sub, ic]) =>
+    `<button class="stat ${ui.tab === tab ? "active" : ""} ${tab === "late" && v ? "danger" : ""}" data-tab="${tab}" aria-pressed="${ui.tab === tab}">
+      <span>${label}</span><b>${v ?? 0}</b><small>${sub}</small><i class="sic">${icon(ic)}</i></button>`).join("");
 }
 function render() {
   renderShell();
   if (ui.page !== "tasks") return;
-  $("#boardTitle").textContent = ui.board === "all" ? "Barcha vazifalar" : (S.boards.find(b => b.id === ui.board) || {}).name || "Doska";
+  const board = S.boards.find(b => b.id === ui.board);
+  $("#boardTitle").innerHTML = ui.board === "all" ? `${icon("home", 20)} Barcha vazifalar` : `<span class="dot" style="width:12px;height:12px;border-radius:50%;background:${esc((board || {}).color || "var(--none)")}"></span>${esc((board || {}).name || "Doska")}`;
+  renderStats();
   const c = S.counts;
   const tabs = [["active", "Faol", c.active], ["mine", "Mening", c.mine], ["given", "Berganlarim"], ["today", "Bugun", c.today], ["late", "Kechikkan", c.late], ["review", "Tekshiruvda", c.review], ["done", "Bajarilgan"], ["all", "Hammasi"]];
-  $("#tabs").innerHTML = tabs.map(([id, name, k]) => `<button class="tab ${ui.tab === id ? "active" : ""} ${id === "late" && k ? "late" : ""}" data-tab="${id}">${name}${k != null ? `<span class="n">${k}</span>` : ""}</button>`).join("");
-  document.querySelectorAll("#viewSeg button").forEach(b => b.classList.toggle("active", b.dataset.view === ui.view));
+  $("#tabs").innerHTML = tabs.map(([id, name, k]) => `<button class="tab ${ui.tab === id ? "active" : ""} ${id === "late" && k ? "late" : ""}" data-tab="${id}" aria-pressed="${ui.tab === id}">${name}${k != null ? `<span class="n">${k}</span>` : ""}</button>`).join("");
+  $("#viewSeg").innerHTML = [["board", "board", "Doska"], ["list", "list", "Ro'yxat"], ["matrix", "grid", "Matritsa"]].map(([v, ic, n]) =>
+    `<button data-view="${v}" class="${ui.view === v ? "active" : ""}" role="tab" aria-selected="${ui.view === v}" title="${n}">${icon(ic, 16)}<span class="vl">${n}</span></button>`).join("");
   ({ board: renderBoard, list: renderList, matrix: renderMatrix })[ui.view]();
 }
 
@@ -520,14 +847,22 @@ function cardHtml(t) {
 }
 function renderBoard() {
   const tasks = S.tasks;
+  if (!tasks.length && $("#search").value.trim()) { $("#view").innerHTML = emptyBig(); return; }
   $("#view").innerHTML = `<div class="board">${COLUMNS.map(c => {
     const items = tasks.filter(t => t.status === c.id);
     return `<div class="col" data-col="${c.id}">
-      <div class="col-head"><span>${c.name} <span class="count">${items.length}</span></span>${c.wip ? `<span class="wip">limit: ${c.wip} / xodim</span>` : c.id === "done" && ui.tab === "active" ? `<span class="wip">oxirgilari</span>` : ""}</div>
+      <div class="col-head"><span><i class="sdot" style="background:${STATUS_COLOR[c.id]}"></i>${c.name} <span class="count">${items.length}</span></span>${c.wip ? `<span class="wip">limit: ${c.wip} / xodim</span>` : c.id === "done" && ui.tab === "active" ? `<span class="wip">oxirgilari</span>` : ""}</div>
       ${items.map(cardHtml).join("") || `<div class="empty">Kartani shu yerga tashlang</div>`}
     </div>`;
   }).join("")}</div>`;
   bindDrag();
+}
+function emptyBig() {
+  const q = $("#search").value.trim();
+  if (q) return `<div class="panel empty-big"><div class="e">🔍</div><b>«${esc(q)}» bo'yicha hech narsa topilmadi</b>Boshqa so'z bilan qidiring yoki «Hammasi» yorlig'ini tanlang.</div>`;
+  const msg = { late: ["🎉", "Kechikkan vazifa yo'q", "Hammasi o'z vaqtida — zo'r!"], today: ["☀️", "Bugunga vazifa yo'q", "Yangi vazifa qo'shing yoki boshqa yorliqni ko'ring."], review: ["✅", "Tekshiruvni kutayotgan vazifa yo'q", ""], done: ["📭", "Hali bajarilgan vazifa yo'q", ""] }[ui.tab]
+    || ["📝", "Bu yorliqda vazifa yo'q", "Yuqoridagi maydonga yozib, birinchi vazifani qo'shing."];
+  return `<div class="panel empty-big"><div class="e">${msg[0]}</div><b>${msg[1]}</b>${msg[2]}<div style="margin-top:14px"><button class="btn primary" data-focus-quick>${icon("plus", 16)} Vazifa qo'shish</button></div></div>`;
 }
 function renderList() {
   $("#view").innerHTML = COLUMNS.map(c => {
@@ -535,7 +870,7 @@ function renderList() {
     if (!items.length) return "";
     const closed = ui.collapsed[c.id];
     return `<div class="group" style="margin-bottom:12px">
-      <div class="group-head" data-group="${c.id}">${closed ? "›" : "⌄"} ${c.name}<span class="n">${items.length}</span></div>
+      <div class="group-head" data-group="${c.id}" role="button" aria-expanded="${!closed}">${closed ? "›" : "⌄"} <i class="sdot" style="background:${STATUS_COLOR[c.id]}"></i>${c.name}<span class="n">${items.length}</span></div>
       ${closed ? "" : items.map(t => `<div class="row ${t.status === "done" ? "done" : ""}" data-id="${t.id}">
         <button class="chk p-${t.priority} ${t.status === "done" ? "on" : ""}" data-toggle="${t.id}" title="Bajarildi"></button>
         <div><div class="t">${esc(t.title)}</div><div class="meta" style="margin-top:4px">${avatar(t.assignee_id)} ${esc(userById(t.assignee_id).full_name)} · ${esc(t.board_name)}
@@ -544,7 +879,7 @@ function renderList() {
         <span>${flagSvg(t.priority)}</span>
       </div>`).join("")}
     </div>`;
-  }).join("") || `<div class="empty">Bu yorliqda vazifa yo'q 🎉</div>`;
+  }).join("") || emptyBig();
 }
 function renderMatrix() {
   const tasks = S.tasks.filter(t => t.status !== "done");
@@ -553,12 +888,12 @@ function renderMatrix() {
   const quads = [
     ["Muhim va shoshilinch", "Darhol bajaring", t => important(t) && urgent(t), "var(--high)"],
     ["Muhim, shoshilinch emas", "Rejalashtiring", t => important(t) && !urgent(t), "var(--mid)"],
-    ["Shoshilinch, muhim emas", "Topshiring", t => !important(t) && urgent(t), "#3b82f6"],
+    ["Shoshilinch, muhim emas", "Topshiring", t => !important(t) && urgent(t), "var(--info)"],
     ["Muhim ham, shoshilinch ham emas", "Keyinroq", t => !important(t) && !urgent(t), "var(--none)"],
   ];
   $("#view").innerHTML = `<div class="matrix">${quads.map(([h, s, f, c]) => {
     const items = tasks.filter(f);
-    return `<div class="quad" style="border-top:4px solid ${c}"><h3>${h} <small>· ${s} · ${items.length}</small></h3>${items.map(cardHtml).join("") || `<div class="empty">Bo'sh</div>`}</div>`;
+    return `<div class="quad" style="border-top:4px solid ${c}"><h3><i class="sdot" style="background:${c}"></i>${h} <small>· ${s} · ${items.length}</small></h3>${items.map(cardHtml).join("") || `<div class="empty">Bo'sh</div>`}</div>`;
   }).join("")}</div>`;
 }
 
@@ -659,9 +994,9 @@ function renderDrawer() {
   const opt = (list, v) => list.map(([k, n]) => `<option value="${k}" ${k === v ? "selected" : ""}>${esc(n)}</option>`).join("");
   $("#drawer").innerHTML = `
     <div class="d-top">
-      <button class="btn ${can ? "" : "ro"}" id="dueBtn" style="${t.is_late ? "color:var(--high)" : "color:#3b82f6"}">📅 ${t.due_at ? esc(t.due_label) : "Muddat"}</button>
+      <button class="btn ${can ? "" : "ro"}" id="dueBtn" style="${t.is_late ? "color:var(--high)" : ""}">📅 ${t.due_at ? esc(t.due_label) : "Muddat"}</button>
       <span class="sp"></span>
-      <span class="count">#${t.id}</span>
+      <span class="id">#${t.id}</span>
       <button class="btn icon ${can ? "" : "ro"}" id="prioBtn" title="Ustuvorlik">${flagSvg(t.priority)}</button>
       ${manage ? `<button class="btn icon" id="delBtn" title="O'chirish">🗑</button>` : ""}
       <button class="btn icon" id="closeBtn" title="Yopish">✕</button>
@@ -669,7 +1004,7 @@ function renderDrawer() {
     <div class="d-body">
       ${can ? "" : `<div class="banner">👁 Siz bu vazifani faqat ko'ra olasiz. O'zgartirish — mas'ul, bergan xodim yoki bo'lim rahbari uchun.</div>`}
       <div class="${can ? "" : "ro"}" style="display:flex;flex-direction:column;gap:14px">
-      <input class="d-title" id="dTitle" value="${esc(t.title)}" />
+      <textarea class="d-title" id="dTitle" rows="1" aria-label="Vazifa nomi">${esc(t.title)}</textarea>
       <textarea class="d-desc" id="dDesc" placeholder="Tavsif: nima kutilmoqda, kim nazorat qiladi...">${esc(t.description)}</textarea>
       <div class="fields">
         <label>Holat</label><select id="fStatus">${opt(COLUMNS.map(c => [c.id, c.name]), t.status)}</select>
@@ -704,7 +1039,10 @@ function renderDrawer() {
 
   $("#closeBtn").onclick = closeTask;
   $("#delBtn") && ($("#delBtn").onclick = async () => { if (confirm(`«${t.title}» o'chirilsinmi?`) && await act(() => api("DELETE", `/tasks/${t.id}`), "Vazifa o'chirildi")) closeTask(); });
-  $("#dTitle").onchange = e => { const v = e.target.value.trim(); if (v && v !== t.title) patchCur({ title: v }); };
+  const fit = el => { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; };
+  fit($("#dTitle")); $("#dTitle").oninput = e => fit(e.target);
+  $("#dTitle").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } };
+  $("#dTitle").onchange = e => { const v = e.target.value.replace(/\s+/g, " ").trim(); if (v && v !== t.title) patchCur({ title: v }); else if (!v) e.target.value = t.title; };
   $("#dDesc").onchange = e => patchCur({ description: e.target.value });
   $("#fStatus").onchange = async e => { const r = await move(t.id, e.target.value, { undo: false }); if (r) { setCur(r); if (r.next_task_id) toast("🔁 Keyingi takroriy vazifa yaratildi"); } else renderDrawer(); };
   $("#fPrio").onchange = e => patchCur({ priority: e.target.value });
@@ -722,13 +1060,13 @@ function renderDrawer() {
   });
   document.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => act(() => api("DELETE", `/tasks/${t.id}/checklist/${b.dataset.cdel}`)).then(setCur));
   const addCi = async () => { const v = $("#ciInput").value.trim(); if (!v) return; if (setCur(await act(() => api("POST", `/tasks/${t.id}/checklist`, { text: v })))) $("#ciInput").focus(); };
-  $("#ciAdd").onclick = addCi; $("#ciInput").onkeydown = e => e.key === "Enter" && addCi();
+  $("#ciAdd").onclick = addCi; $("#ciInput").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addCi(); };
   const addCm = async () => { const v = $("#cmInput").value.trim(); if (!v) return; if (setCur(await act(() => api("POST", `/tasks/${t.id}/comments`, { text: v })))) $("#cmInput").focus(); };
-  $("#cmAdd").onclick = addCm; $("#cmInput").onkeydown = e => e.key === "Enter" && addCm();
+  $("#cmAdd").onclick = addCm; $("#cmInput").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addCm(); };
   $("#tStart") && ($("#tStart").onclick = async () => { setCur(await startTimer(t.id)); refresh(); });
   $("#tStop") && ($("#tStop").onclick = () => stopTimer());
   const addMin = async () => { const m = Number($("#tMin").value); if (!m) return; const r = await act(() => api("POST", `/tasks/${t.id}/time`, { minutes: m }), `⏱ +${fmtMin(m)} qo'shildi`); if (r) setCur(r); };
-  $("#tAdd").onclick = addMin; $("#tMin").onkeydown = e => e.key === "Enter" && addMin();
+  $("#tAdd").onclick = addMin; $("#tMin").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addMin(); };
   document.querySelectorAll("[data-tdel]").forEach(b => b.onclick = () => act(() => api("DELETE", `/tasks/${t.id}/time/${b.dataset.tdel}`)).then(setCur));
   $("#prioBtn").onclick = e => { e.stopPropagation(); openPrioPop(e.currentTarget); };
   $("#dueBtn").onclick = e => { e.stopPropagation(); openDatePop(e.currentTarget); };
@@ -841,7 +1179,7 @@ async function openNotes(anchor) {
 
 /* ---------- Hisobot (rahbar va admin) ---------- */
 async function renderReports(days = Number(localStorage.getItem("itline-rep-days")) || 30) {
-  $("#boardTitle").textContent = "📊 Hisobot";
+  setHead("Hisobot", "Xodimlar kesimida bajarilgan, ochiq va kechikkan vazifalar");
   const from = today0() - (days - 1) * DAY;
   const rows = await act(() => api("GET", `/reports/summary?from=${from}`));
   if (!rows) return;
@@ -849,28 +1187,28 @@ async function renderReports(days = Number(localStorage.getItem("itline-rep-days
   const withDue = sum("done_with_due"), onTime = sum("done_on_time");
   const pctColor = p => p == null ? "var(--none)" : p >= 80 ? "var(--low)" : p >= 50 ? "var(--mid)" : "var(--high)";
   $("#pageArea").innerHTML = `
-    <div style="display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap">
+    <div class="toolbar" style="margin-bottom:16px">
       <div class="seg" id="repDays">${[7, 30, 90].map(d => `<button data-days="${d}" class="${d === days ? "active" : ""}">${d} kun</button>`).join("")}</div>
       <span class="count">${S.me.role === "manager" ? "Faqat o'z bo'limingiz doskalari" : "Barcha bo'limlar"} · bajarilganlar tanlangan davr bo'yicha, ochiq va kechikkanlar — hozirgi holat</span>
     </div>
-    <div class="kpis" style="margin-bottom:14px">
+    <div class="kpis" style="margin-bottom:16px">
       <div class="kpi"><span>Bajarildi</span><b>${sum("done")}</b></div>
       <div class="kpi"><span>O'z vaqtida</span><b style="color:${pctColor(withDue ? Math.round(onTime / withDue * 100) : null)}">${withDue ? Math.round(onTime / withDue * 100) + "%" : "—"}</b></div>
       <div class="kpi"><span>Ochiq vazifalar</span><b>${sum("open")}</b></div>
       <div class="kpi"><span>Kechikkan</span><b style="color:${sum("late") ? "var(--high)" : "inherit"}">${sum("late")}</b></div>
       <div class="kpi"><span>Sarflangan vaqt</span><b>${fmtMin(sum("spent_min")) || "—"}</b></div>
     </div>
-    <table class="rep"><thead><tr><th>Xodim</th><th class="num">Bajarildi</th><th>O'z vaqtida</th><th class="num">Ochiq</th><th class="num">Kechikkan</th><th class="num">Bajarilgan ish</th><th class="num">Sarflangan</th></tr></thead>
+    <div class="table-wrap"><table class="rep"><thead><tr><th>Xodim</th><th class="num">Bajarildi</th><th>O'z vaqtida</th><th class="num">Ochiq</th><th class="num">Kechikkan</th><th class="num">Bajarilgan ish</th><th class="num">Sarflangan</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td>${avatar(r.user_id)} ${esc(r.full_name)}</td><td class="num">${r.done}</td>
       <td>${r.on_time_pct == null ? `<span class="count">—</span>` : `<div style="display:flex;gap:8px;align-items:center"><div class="bar"><div style="width:${r.on_time_pct}%;background:${pctColor(r.on_time_pct)}"></div></div>${r.on_time_pct}%</div>`}</td>
-      <td class="num">${r.open}</td><td class="num" style="${Number(r.late) ? "color:var(--high);font-weight:600" : ""}">${r.late}</td><td class="num">${fmtMin(Number(r.done_estimate_min)) || "—"}</td><td class="num">${fmtMin(Number(r.spent_min)) || "—"}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Ma'lumot yo'q</td></tr>`}</tbody></table>
-    <p class="count" style="margin-top:10px">"Bajarilgan ish" — bajarilgan vazifalarning taxminiy vaqtlari yig'indisi. "Sarflangan" — taymer va qo'lda yozilgan haqiqiy vaqt. "O'z vaqtida" — muddati bor vazifalardan muddatigacha bajarilganlari ulushi.</p>`;
+      <td class="num">${r.open}</td><td class="num" style="${Number(r.late) ? "color:var(--high);font-weight:600" : ""}">${r.late}</td><td class="num">${fmtMin(Number(r.done_estimate_min)) || "—"}</td><td class="num">${fmtMin(Number(r.spent_min)) || "—"}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Tanlangan davrda ma'lumot yo'q</td></tr>`}</tbody></table></div>
+    <p class="count" style="margin-top:12px;line-height:1.6">"Bajarilgan ish" — bajarilgan vazifalarning taxminiy vaqtlari yig'indisi. "Sarflangan" — taymer va qo'lda yozilgan haqiqiy vaqt. "O'z vaqtida" — muddati bor vazifalardan muddatigacha bajarilganlari ulushi.</p>`;
   $("#repDays").onclick = e => { const b = e.target.closest("[data-days]"); if (b) { localStorage.setItem("itline-rep-days", b.dataset.days); renderReports(Number(b.dataset.days)); } };
 }
 
 /* ---------- Xodimlar ---------- */
 async function renderUsers() {
-  $("#boardTitle").textContent = "👥 Xodimlar";
+  setHead("Xodimlar", "Jamoa a'zolari, Telegram ulanishi va taklif havolalari");
   const users = await act(() => api("GET", "/users"));
   if (!users) return;
   S.users = users;
@@ -880,16 +1218,16 @@ async function renderUsers() {
   const erpUsers = users.filter(u => u.erp_linked);
   const ls = erp && erp.last_sync;
   $("#pageArea").innerHTML = `
-    ${isAdmin ? `<div style="margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn primary" id="addUser">+ Xodim qo'shish</button>
+    ${isAdmin ? `<div class="toolbar" style="margin-bottom:16px"><button class="btn primary" id="addUser">${icon("plus", 16)} Xodim qo'shish</button>
       ${erp && erp.enabled ? `<button class="btn" id="erpSync">🔄 ITLINE platformasidan yangilash</button>
         <span class="count">🏫 Platforma bilan bog'langan: ${erp.linked} ta${ls ? ` · oxirgi yangilanish: ${fmtWhen(ls.at)}` : ""} · ro'yxat soatiga bir marta o'zi yangilanadi</span>`
-      : erp ? `<span class="count">🏫 ITLINE platformasi ulanmagan (ERP_API_URL, ERP_INTEGRATION_KEY, ERP_SSO_SECRET)</span>` : ""}</div>` : ""}
-    <table class="rep"><thead><tr><th>Xodim</th><th>Lavozim</th><th>Bo'lim</th><th>Rol</th><th>Telegram</th>${erp && erp.enabled ? "<th>Platforma</th>" : ""}${isAdmin ? "<th></th>" : ""}</tr></thead>
-    <tbody>${users.map(u => `<tr><td>${avatar(u.id)} ${esc(u.full_name)}</td><td>${esc(u.position || "—")}</td><td>${esc(dep(u.department_id))}</td><td>${ROLE[u.role]}</td>
-      <td>${u.telegram_linked ? `<span class="tag-ok">✅ ulangan</span>` : `<span class="tag-wait">⏳ ulanmagan</span>`}${u.telegram_username ? ` · @${esc(u.telegram_username)}` : ""}</td>
-      ${erp && erp.enabled ? `<td>${u.erp_linked ? `<span class="tag-ok">🏫 bog'langan</span>` : erpUsers.length ? `<button class="btn" data-merge="${u.id}" title="Platformadagi yozuv bilan birlashtirish">🏫 Bog'lash</button>` : "—"}</td>` : ""}
-      ${isAdmin ? `<td>${u.telegram_linked ? "" : `<button class="btn" data-invite="${u.id}">🔗 Taklif havolasi</button>`}</td>` : ""}</tr>`).join("")}</tbody></table>
-    ${isAdmin ? "" : `<p class="count" style="margin-top:10px">Xodim qo'shish faqat admin uchun.</p>`}`;
+      : erp ? `<span class="count" title="Sozlash uchun: ERP_API_URL, ERP_INTEGRATION_KEY, ERP_SSO_SECRET">🏫 ITLINE platformasi bilan bog'lanish hali sozlanmagan</span>` : ""}</div>` : ""}
+    <div class="table-wrap"><table class="rep"><thead><tr><th>Xodim</th><th>Lavozim</th><th>Bo'lim</th><th>Rol</th><th>Telegram</th>${erp && erp.enabled ? "<th>Platforma</th>" : ""}${isAdmin ? "<th></th>" : ""}</tr></thead>
+    <tbody>${users.map(u => `<tr><td>${avatar(u.id)} ${esc(u.full_name)}</td><td>${esc(u.position || "—")}</td><td>${esc(dep(u.department_id))}</td><td><span class="tag role-tag">${ROLE[u.role]}</span></td>
+      <td>${u.telegram_linked ? `<span class="tag tag-ok">✅ ulangan</span>` : `<span class="tag tag-wait">⏳ ulanmagan</span>`}${u.telegram_username ? ` · @${esc(u.telegram_username)}` : ""}</td>
+      ${erp && erp.enabled ? `<td>${u.erp_linked ? `<span class="tag tag-ok">🏫 bog'langan</span>` : erpUsers.length ? `<button class="btn sm" data-merge="${u.id}" title="Platformadagi yozuv bilan birlashtirish">🏫 Bog'lash</button>` : "—"}</td>` : ""}
+      ${isAdmin ? `<td>${u.telegram_linked ? "" : `<button class="btn sm" data-invite="${u.id}">🔗 Taklif havolasi</button>`}</td>` : ""}</tr>`).join("")}</tbody></table></div>
+    ${isAdmin ? "" : `<p class="count" style="margin-top:12px">Xodim qo'shish faqat admin uchun.</p>`}`;
   $("#addUser") && ($("#addUser").onclick = openAddUser);
   $("#erpSync") && ($("#erpSync").onclick = async () => {
     const r = await act(() => api("POST", "/integrations/erp/sync"));
@@ -922,11 +1260,11 @@ function closeModal() { $("#modalBg").classList.remove("show"); }
 $("#modalBg").onclick = e => { if (e.target === $("#modalBg")) closeModal(); };
 function openAddUser() {
   openModal(`<h3>Yangi xodim</h3>
-    <input id="uName" placeholder="Ism familiya *" />
-    <input id="uPos" placeholder="Lavozim (masalan: Mentor, Administrator)" />
-    <input id="uTg" placeholder="Telegram username (ixtiyoriy), masalan @aziz" />
-    <select id="uDep">${S.departments.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join("")}</select>
-    <select id="uRole"><option value="staff">Xodim</option><option value="manager">Bo'lim rahbari</option><option value="admin">Admin</option></select>
+    <label for="uName">Ism familiya *</label><input id="uName" placeholder="Masalan: Aziz Karimov" />
+    <label for="uPos">Lavozim</label><input id="uPos" placeholder="Masalan: Mentor, Administrator" />
+    <label for="uTg">Telegram username (ixtiyoriy)</label><input id="uTg" placeholder="@aziz" />
+    <label for="uDep">Bo'lim</label><select id="uDep">${S.departments.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join("")}</select>
+    <label for="uRole">Rol</label><select id="uRole"><option value="staff">Xodim</option><option value="manager">Bo'lim rahbari</option><option value="admin">Admin</option></select>
     <div class="dp-foot"><button class="btn" id="uCancel">Bekor qilish</button><button class="btn primary" id="uSave">Qo'shish va havola olish</button></div>`, () => {
     $("#uName").focus();
     $("#uCancel").onclick = closeModal;
@@ -953,9 +1291,9 @@ function showInvite(user, code) {
 /* ---------- Toast ---------- */
 function toast(text, kind = "ok", action) {
   const el = document.createElement("div");
-  el.className = "toast " + (kind === "info" ? "info" : "");
-  if (kind === "err") el.style.cssText = "background:#3b1a1c;color:#ffd5d6;border-left-color:var(--high)";
-  el.innerHTML = `<div class="tb"><span>${esc(text)}</span><button class="close">✕</button></div>${action ? `<button class="act">${esc(action.label)}</button>` : ""}`;
+  el.className = "toast " + (kind === "info" ? "info" : kind === "err" ? "err" : "");
+  el.setAttribute("role", kind === "err" ? "alert" : "status");
+  el.innerHTML = `<div class="tb"><span>${esc(text)}</span><button class="close" aria-label="Yopish">✕</button></div>${action ? `<button class="act">${esc(action.label)}</button>` : ""}`;
   el.querySelector(".close").onclick = () => el.remove();
   if (action) el.querySelector(".act").onclick = () => { el.remove(); action.fn(); };
   $("#toasts").appendChild(el);
@@ -965,10 +1303,11 @@ function toast(text, kind = "ok", action) {
 
 /* ---------- Hodisalar ---------- */
 function goPage(page) {
-  ui.page = page; closePops();
+  ui.page = page; closePops(); document.body.classList.remove("menu-open");
   if (page === "tasks") { renderShell(); refresh(); return; }
   renderShell();
-  $("#pageArea").innerHTML = `<div class="empty"><span class="spin" style="display:inline-block"></span></div>`;
+  setHead(page === "reports" ? "Hisobot" : "Xodimlar", "Yuklanmoqda…");
+  $("#pageArea").innerHTML = `<div class="empty"><span class="spin"></span></div>`;
   (page === "reports" ? renderReports : renderUsers)();
 }
 document.addEventListener("click", e => {
@@ -977,22 +1316,52 @@ document.addEventListener("click", e => {
   const tb = e.target.closest("[data-tab]"); if (tb) { ui.tab = tb.dataset.tab; render(); refresh(); return; }
   const v = e.target.closest("[data-view]"); if (v) { ui.view = v.dataset.view; localStorage.setItem("itline-view", ui.view); render(); refresh(); return; }
   const g = e.target.closest("[data-group]"); if (g) { ui.collapsed[g.dataset.group] = !ui.collapsed[g.dataset.group]; render(); return; }
+  if (e.target.closest("[data-focus-quick]")) { focusQuick(); return; }
   const tg = e.target.closest("[data-toggle]"); if (tg) { const t = S.tasks.find(x => x.id === Number(tg.dataset.toggle)); move(t.id, t.status === "done" ? "new" : "done"); return; }
   const c = e.target.closest(".card, .row"); if (c && c.dataset.id && !e.target.closest(".drawer")) { openTask(Number(c.dataset.id)); return; }
   if (!e.target.closest(".pop")) closePops();
 });
 $("#backdrop").onclick = closeTask;
-document.addEventListener("keydown", e => { if (e.key === "Escape") { if (document.querySelector(".pop.show")) closePops(); else if ($("#modalBg").classList.contains("show")) closeModal(); else if (openId) closeTask(); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { if (document.querySelector(".pop.show")) closePops(); else if (document.body.classList.contains("menu-open")) document.body.classList.remove("menu-open"); else if ($("#modalBg").classList.contains("show")) closeModal(); else if (openId) closeTask(); } });
 $("#quickAdd").onclick = addQuick;
-$("#quickInput").onkeydown = e => e.key === "Enter" && addQuick();
+$("#quickInput").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addQuick(); };
 $("#quickInput").oninput = parseQuick;
 $("#search").oninput = debounce(refresh, 300);
 $("#sortSel").onchange = refresh;
 $("#tpill").onclick = e => { if (e.target.closest("#tpillStop")) return; S.timer && openTask(S.timer.task_id); };
 $("#tpillStop").onclick = e => { e.stopPropagation(); stopTimer(); };
 $("#bellBtn").onclick = e => { e.stopPropagation(); openNotes(e.currentTarget); };
-$("#themeBtn").onclick = () => { ui.dark = !ui.dark; localStorage.setItem("itline-theme", ui.dark ? "dark" : "light"); renderShell(); };
-$("#logoutBtn").onclick = () => { if (confirm("Tizimdan chiqasizmi?")) logout(); };
+const toggleTheme = () => { ui.dark = !ui.dark; localStorage.setItem("itline-theme", ui.dark ? "dark" : "light"); renderShell(); };
+const askLogout = () => { if (confirm("Tizimdan chiqasizmi?")) logout(); };
+$("#logoutBtn").onclick = askLogout;
+const toggleNarrow = () => { ui.narrow = !ui.narrow; localStorage.setItem("itline-sider", ui.narrow ? "narrow" : "wide"); renderShell(); };
+$("#collapseBtn").onclick = toggleNarrow; $("#collapseTop").onclick = toggleNarrow;
+$("#menuBtn").onclick = () => document.body.classList.add("menu-open");
+$("#siderMask").onclick = () => document.body.classList.remove("menu-open");
+$("#userBtn").onclick = e => {
+  e.stopPropagation();
+  const pop = $("#userPop");
+  if (pop.classList.contains("show")) { closePops(); return; }
+  closePops();
+  pop.innerHTML = `<div class="who"><span class="me-av">${esc(initials(S.me.full_name).slice(0, 1))}</span><div style="min-width:0"><b>${esc(S.me.full_name)}</b><small>${esc(meSub())}</small></div></div><hr>
+    ${S.erp && S.erp.url ? `<a class="opt" href="${esc(S.erp.url)}">${icon("school")} ITLINE platformasiga o'tish</a>` : ""}
+    <button class="opt" id="upTheme">${icon(ui.dark ? "sun" : "moon")} ${ui.dark ? "Yorug' rejim" : "Qorong'i rejim"}</button>
+    <button class="opt" id="upHelp">${icon("bulb")} Maslahatlarni ko'rsatish</button><hr>
+    <button class="opt danger" id="upLogout">${icon("logout")} Chiqish</button>`;
+  placePop(pop, e.currentTarget, true);
+  pop.onclick = ev => ev.stopPropagation();
+  $("#upTheme").onclick = () => { closePops(); toggleTheme(); };
+  $("#upHelp").onclick = () => { closePops(); localStorage.removeItem("itline-tips-off"); if (ui.page !== "tasks") goPage("tasks"); else renderTip(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  $("#upLogout").onclick = () => { closePops(); askLogout(); };
+};
+function focusQuick() { if (ui.page !== "tasks") goPage("tasks"); const i = $("#quickInput"); i.scrollIntoView({ block: "center", behavior: "smooth" }); i.focus(); }
+// Klaviatura yorliqlari: "/" — qidiruv, "N" — yangi vazifa
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || !S.me || openId || $("#modalBg").classList.contains("show")) return;
+  if (e.target.closest("input, textarea, select, [contenteditable]")) return;
+  if (e.key === "/") { e.preventDefault(); if (ui.page !== "tasks") goPage("tasks"); $("#search").focus(); }
+  else if (e.key === "n" || e.key === "N" || e.key === "т" || e.key === "Т") { e.preventDefault(); focusQuick(); }
+});
 $("#micBtn").onclick = () => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { toast("Bu brauzer ovozni tanimaydi. Chrome yoki Edge'da sinab ko'ring.", "info"); return; }
@@ -1000,6 +1369,7 @@ $("#micBtn").onclick = () => {
   $("#micBtn").textContent = "⏺";
   r.onresult = e => { $("#quickInput").value = e.results[0][0].transcript; parseQuick(); toast("Ovoz matnga aylantirildi — tekshirib, Qo'shish tugmasini bosing.", "info"); };
   r.onend = () => { $("#micBtn").textContent = "🎤"; };
+  toast("Gapiring… (masalan: «ertaga soat 3 da hisobot tayyorlash, dolzarb»)", "info");
   r.onerror = () => toast("Ovozni tanib bo'lmadi.", "info");
   r.start();
 };
@@ -1010,6 +1380,8 @@ setInterval(() => { if (document.visibilityState === "visible" && TOKEN && S.me 
 /* ---------- Ishga tushirish ---------- */
 async function start() {
   document.body.classList.toggle("dark", ui.dark);
+  $("#searchIcon").innerHTML = icon("search", 18);
+  $("#plusIcon").innerHTML = icon("plus", 20);
   try { await loadRefs(); } catch (e) { if (e.status !== 401) showLogin(e.message); return; }
   $("#login").style.display = "none"; $("#app").style.display = "";
   goPage("tasks");

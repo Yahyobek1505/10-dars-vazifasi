@@ -562,9 +562,9 @@ function renderDrawer() {
   });
   document.querySelectorAll("[data-cdel]").forEach(b => b.onclick = () => upd(t => t.checklist = t.checklist.filter(x => x.id !== b.dataset.cdel)));
   const addCi = () => { const v = $("#ciInput").value.trim(); if (v) upd(t => t.checklist.push({ id: uid(), text: v, done: false })); $("#ciInput")?.focus(); };
-  $("#ciAdd").onclick = addCi; $("#ciInput").onkeydown = e => e.key === "Enter" && addCi();
+  $("#ciAdd").onclick = addCi; $("#ciInput").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addCi(); };
   const addCm = () => { const v = $("#cmInput").value.trim(); if (v) upd(t => t.comments.push({ user: ME, text: v, at: Date.now() }), "Izoh qo'shildi"); };
-  $("#cmAdd").onclick = addCm; $("#cmInput").onkeydown = e => e.key === "Enter" && addCm();
+  $("#cmAdd").onclick = addCm; $("#cmInput").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addCm(); };
   $("#prioBtn").onclick = e => { e.stopPropagation(); openPrioPop(e.currentTarget); };
   $("#dueBtn").onclick = e => { e.stopPropagation(); openDatePop(e.currentTarget); };
 }
@@ -710,7 +710,7 @@ document.addEventListener("click", e => {
 $("#backdrop").onclick = closeTask;
 document.addEventListener("keydown", e => { if (e.key === "Escape") { if (document.querySelector(".pop.show")) closePops(); else if (openId) closeTask(); } });
 $("#quickAdd").onclick = addQuick;
-$("#quickInput").onkeydown = e => e.key === "Enter" && addQuick();
+$("#quickInput").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addQuick(); };
 $("#search").oninput = render;
 $("#sortSel").onchange = render;
 $("#themeBtn").onclick = () => { state.dark = !state.dark; render(); };

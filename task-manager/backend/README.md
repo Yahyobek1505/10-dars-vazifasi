@@ -11,7 +11,7 @@ npm install
 cp .env.example .env        # SESSION_SECRET'ni o'zgartiring, BOT_TOKEN'ni qo'ying
 npm run seed                # namunaviy xodimlar, doskalar, vazifalar + taklif kodlari
 npm start                   # http://localhost:3000/api/health
-npm test                    # 33 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
+npm test                    # 34 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
 ```
 
 `STATIC_DIR=..` bersangiz, server sahifalarni ham beradi:
@@ -32,8 +32,11 @@ Vercel loyihasi `task-manager/` papkasidan quriladi (`task-manager/vercel.json`)
    - `BOT_TOKEN` — @BotFather tokeni
 4. **Redeploy** qiling, so'ng bir marta oching: `https://<loyiha>.vercel.app/api/setup?key=<CRON_SECRET>`
    — baza va Direktor akkaunti yaratiladi, bot webhook'ga ulanadi, Direktor uchun Telegram havola chiqadi.
-5. Eslatmalar: Vercel Cron kuniga bir marta (08:00 Toshkent) ishlaydi — ertalabki hisobot uchun. Har daqiqalik eslatma va kechikishlar uchun
-   bepul https://cron-job.org da har 1–5 daqiqaga `https://<loyiha>.vercel.app/api/cron/tick?key=<CRON_SECRET>` ni qo'shing.
+5. Eslatmalar va kechikishlar uch yo'l bilan tekshiriladi:
+   - **Avtomatik:** har qanday so'rov (bot xabari, Mini App, sayt) kelganda, oxirgi tekshiruvdan 1 daqiqa o'tgan bo'lsa — fonda. O'chirish: `AUTO_TICK=0`.
+   - **Vercel Cron:** kuniga bir marta (08:00 Toshkent) — ertalabki hisobot kafolatli ketishi uchun.
+   - **cron-job.org (tavsiya):** hech kim ilovani ochmagan paytda ham eslatmalar o'z vaqtida kelishi uchun har 1–5 daqiqaga
+     `https://<loyiha>.vercel.app/api/cron/tick?key=<CRON_SECRET>` ni qo'shing.
 
 Eslatma: bot bir vaqtda faqat bitta joyda ishlay oladi. Vercel'da webhook ulangach, kompyuterdagi `npm start` botni yana polling'ga qaytaradi — sinovni tugatgach `/api/setup` ni qayta oching.
 

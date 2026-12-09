@@ -317,3 +317,30 @@ test("kompyuterdan kirish: bot orqali tasdiqlash, kod bir marta ishlaydi va eski
   assert.equal((await call("GET", `/api/auth/bot/${c3}`)).status, 410);
   assert.equal((await call("GET", "/api/auth/bot/notogri-kod")).status, 410);
 });
+
+test("avtomatik tekshiruv: so'rov kelganda eslatma yuboriladi, daqiqasiga bir martadan ko'p emas", async () => {
+  const db2 = await openDb({ url: null });
+  let t2 = clock;
+  const got = [];
+  const svc2 = createService(db2, { send: async (u, text, m) => { got.push(m.kind); return true; } }, () => t2);
+  const s2 = await seedDemo(db2, svc2);
+  await db2.run("UPDATE users SET telegram_id = id + 5000", []);
+  const app2 = createApp({ svc: svc2, sessionSecret: "test-secret-0123456789", allowDevLogin: true, autoTick: true, cronSecret: CRON });
+  const srv = app2.listen(0); await new Promise(r => srv.once("listening", r));
+  const b2 = `http://127.0.0.1:${srv.address().port}`;
+  const get = (path, tok) => fetch(b2 + path, { headers: tok ? { authorization: `Bearer ${tok}` } : {} });
+  const settle = () => new Promise(r => setTimeout(r, 150));
+  try {
+    const tok = (await (await fetch(b2 + "/api/auth/dev", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ user_id: s2.users.admin }) })).json()).token;
+    await settle(); got.length = 0;
+    await svc2.createTask(await svc2.getUser(s2.users.admin), { title: "Eslatma sinovi", assignee_id: s2.users.aziz, due_at: t2 + 10 * MIN, reminder: "15m" });
+    got.length = 0;
+    t2 += 30_000; await get("/api/health"); await settle();
+    assert.equal(got.filter(k => k === "reminder").length, 0, "1 daqiqa o'tmagan — tekshiruv yo'q");
+    t2 += 40_000; await get("/api/me", tok); await settle();
+    assert.equal(got.filter(k => k === "reminder").length, 1, "1 daqiqadan keyin — eslatma ketdi");
+    t2 += 61_000; await Promise.all([get("/api/health"), get("/api/health"), get("/api/health")]); await settle();
+    assert.equal(got.filter(k => k === "reminder").length, 1, "takroran yuborilmaydi");
+    assert.equal(Number((await db2.get("SELECT value FROM meta WHERE key = 'last_tick'", [])).value), Math.trunc(t2));
+  } finally { srv.close(); await db2.close(); }
+});

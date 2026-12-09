@@ -24,6 +24,7 @@ export async function buildFromEnv(env = process.env) {
   const digestHour = Number(env.DIGEST_HOUR ?? 8);
   const app = createApp({
     svc, tg, bot, publicUrl, digestHour, webAppUrl,
+    autoTick: env.AUTO_TICK !== "0",
     sessionSecret: env.SESSION_SECRET,
     botToken: env.BOT_TOKEN ?? "",
     cronSecret: env.CRON_SECRET ?? "",

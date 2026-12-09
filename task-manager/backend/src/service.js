@@ -504,6 +504,15 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     return sent;
   }
 
+  /** Avtomatik tekshiruv navbati: oxirgisidan minGap o'tgan bo'lsa true (bir vaqtda faqat bitta chaqiruv yutadi) */
+  async function claimTick(minGap = MIN) {
+    const ts = Math.trunc(now());
+    const { changes } = await run(
+      "INSERT INTO meta (key, value) VALUES ('last_tick', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE CAST(meta.value AS BIGINT) <= ?",
+      String(ts), ts - minGap);
+    return changes === 1;
+  }
+
   /** Rejalashtiruvchi bir qadami: eslatmalar, kechikishlar va (kuniga bir marta) ertalabki hisobot */
   async function tick({ digestHour = 8 } = {}) {
     const res = { reminders: await runReminders(), overdue: await runOverdue(), digest: 0 };
@@ -619,7 +628,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     // notifications
     listNotifications, markNotificationsRead,
     // jobs
-    runOverdue, runReminders, dailyDigest, tick, summary, bootstrap,
+    runOverdue, runReminders, dailyDigest, tick, claimTick, summary, bootstrap,
     createLogin, loginStatus, approveLogin, claimLogin,
     now,
   };

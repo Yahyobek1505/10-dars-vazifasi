@@ -10,7 +10,7 @@ export const webhookSecretFor = botToken => createHmac("sha256", botToken).updat
 
 export function createApp({
   svc, sessionSecret, botToken = "", tg = null, bot = null, cronSecret = "", publicUrl = "",
-  allowDevLogin = false, corsOrigin = "*", staticDir = null, digestHour = 8, webAppUrl = "",
+  allowDevLogin = false, corsOrigin = "*", staticDir = null, digestHour = 8, webAppUrl = "", autoTick = false,
 }) {
   if (!sessionSecret || sessionSecret.length < 16) throw new Error("SESSION_SECRET kamida 16 belgidan iborat bo'lishi kerak");
   const app = express();
@@ -22,6 +22,15 @@ export function createApp({
     res.set("Access-Control-Allow-Headers", "content-type, authorization");
     res.set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
     if (req.method === "OPTIONS") return res.sendStatus(204);
+    next();
+  });
+  // Avtomatik tekshiruv: har qanday so'rov kelganda, oxirgisidan 1 daqiqa o'tgan bo'lsa — eslatmalar va kechikishlar.
+  // Javobni kutdirmaydi; Vercel'da waitUntil orqali funksiya tekshiruv tugaguncha yashaydi.
+  if (autoTick) app.use("/api", (req, res, next) => {
+    if (!req.path.startsWith("/cron/")) {
+      const job = svc.claimTick().then(won => won && svc.tick({ digestHour })).catch(e => console.error("Avtomatik tekshiruv xatosi:", e));
+      globalThis[Symbol.for("@vercel/request-context")]?.get?.()?.waitUntil?.(job);
+    }
     next();
   });
   const baseUrl = req => publicUrl || `https://${req.get("x-forwarded-host") ?? req.get("host")}`;

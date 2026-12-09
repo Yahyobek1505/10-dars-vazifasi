@@ -179,6 +179,22 @@
   .me-card { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
   .me-card small { display: block; color: var(--muted); font-size: 11.5px; }
   .bell { position: relative; }
+  /* Taymer */
+  .tpill { display: none; align-items: center; gap: 8px; border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 4px 4px 4px 12px; max-width: 320px; cursor: pointer; }
+  .tpill.show { display: flex; }
+  .tpill b { font-variant-numeric: tabular-nums; }
+  .tpill span { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  .tpill button { border: 0; background: var(--panel); color: var(--high); width: 28px; height: 28px; border-radius: 50%; flex: none; }
+  .chip.run { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-soft); font-weight: 600; }
+  .chip.over { color: var(--high); border-color: color-mix(in srgb, var(--high) 40%, transparent); }
+  .rdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 4px; animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .timer-row { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+  .timer-row .big { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .timer-row small { display: block; color: var(--muted); font-size: 12px; }
+  .btn.stop { background: color-mix(in srgb, var(--high) 12%, transparent); border-color: color-mix(in srgb, var(--high) 40%, transparent); color: var(--high); font-weight: 600; }
+  .progress.over > div { background: var(--high); }
+  .te { display: flex; gap: 8px; font-size: 12px; color: var(--muted); padding: 3px 0; } .te span { flex: 1; } .te .x { border: 0; background: none; color: var(--muted); cursor: pointer; }
   .bell .badge { position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; border-radius: 9px; background: var(--high); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
   .notes { width: 380px; max-height: 70vh; overflow-y: auto; }
   .note-item { padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45; cursor: pointer; }
@@ -192,7 +208,7 @@
   table.rep th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; background: color-mix(in srgb, var(--panel) 60%, var(--bg)); }
   table.rep td.num, table.rep th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .bar { height: 6px; background: var(--bg); border-radius: 99px; overflow: hidden; min-width: 60px; } .bar div { height: 100%; }
-  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
   .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
   .kpi b { display: block; font-size: 26px; margin-top: 4px; font-variant-numeric: tabular-nums; }
   .kpi span { color: var(--muted); font-size: 12.5px; }
@@ -251,6 +267,7 @@
         <button data-view="list">☰ Ro'yxat</button>
         <button data-view="matrix">⊞ Matritsa</button>
       </div>
+      <div class="tpill" id="tpill" title="Vazifani ochish"><b id="tpillTime">0:00</b><span id="tpillTitle"></span><button id="tpillStop" title="To'xtatish">⏹</button></div>
       <button class="btn icon bell" id="bellBtn" title="Bildirishnomalar">🔔<span class="badge" id="bellBadge" style="display:none"></span></button>
     </div>
 
@@ -300,6 +317,7 @@ const isoDate = ts => { const p = parts(ts); return `${p.y}-${pad(p.mo + 1)}-${p
 const fromLocal = (date, time) => Date.parse(`${date}T${time}:00Z`) - OFF;
 const monthStart = (y, mo) => Date.UTC(y, mo, 1) - OFF;
 const fmtMin = m => !m ? "" : m >= 60 ? `${Math.floor(m / 60)}s${m % 60 ? " " + (m % 60) + "d" : ""}` : `${m}d`;
+const fmtClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`; };
 const fmtWhen = ts => { const p = parts(ts); const d = sod(ts) === today0() ? "Bugun" : sod(ts) === today0() - DAY ? "Kecha" : `${p.d}.${pad(p.mo + 1)}.${p.y}`; return `${d} ${hhmm(ts)}`; };
 const MONTHS_FULL = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
 
@@ -309,12 +327,12 @@ const PRIO = { high: { name: "Dolzarb", color: "var(--high)" }, mid: { name: "O'
 const ROLE = { admin: "Admin", manager: "Bo'lim rahbari", staff: "Xodim" };
 const REM = [["none", "Eslatmasiz"], ["ontime", "O'z vaqtida"], ["15m", "15 daqiqa oldin"], ["1h", "1 soat oldin"], ["1d", "1 kun oldin"]];
 const REP = [["none", "Takrorlanmaydi"], ["daily", "Har kuni"], ["weekdays", "Ish kunlari"], ["weekly", "Har hafta"], ["monthly", "Har oy"]];
-const ACTION = { created: "yaratdi", updated: "o'zgartirdi", status: "holat", auto: "⚡ avtomatik", deleted: "o'chirdi" };
+const ACTION = { created: "yaratdi", updated: "o'zgartirdi", status: "holat", auto: "⚡ avtomatik", deleted: "o'chirdi", time: "vaqt" };
 
 /* ---------- Holat ---------- */
 const TOKEN_KEY = "itline-token";
 let TOKEN = localStorage.getItem(TOKEN_KEY);
-const S = { me: null, users: [], boards: [], departments: [], tasks: [], counts: {}, botUsername: null };
+const S = { me: null, users: [], boards: [], departments: [], tasks: [], counts: {}, botUsername: null, timer: null };
 const ui = { page: "tasks", board: "all", view: localStorage.getItem("itline-view") || "board", tab: "active", collapsed: {}, dark: localStorage.getItem("itline-theme") === "dark" };
 
 /* ---------- Yordamchilar ---------- */
@@ -340,6 +358,7 @@ async function api(method, path, body) {
     const data = await res.json().catch(() => ({}));
     if (res.status === 401 && !path.startsWith("/auth/")) { logout(true); throw Object.assign(new Error("Sessiya tugadi, qaytadan kiring"), { status: 401 }); }
     if (!res.ok && res.status !== 202) throw Object.assign(new Error(data.error || `Xatolik (${res.status})`), { status: res.status });
+    if (data === null || typeof data !== "object") return data; // masalan, GET /timer → null (taymer yoqilmagan)
     return Object.assign(data, res.status === 202 ? { pending: true } : {});
   } catch (e) {
     if (e instanceof TypeError) throw new Error("Internet aloqasi yo'q. Qayta urinib ko'ring.");
@@ -400,14 +419,14 @@ async function refresh() {
   const p = new URLSearchParams({ tab: ui.tab, sort: $("#sortSel").value, limit: 500 });
   const q = $("#search").value.trim(); if (q) p.set("q", q);
   if (ui.board !== "all") p.set("board", ui.board);
-  const reqs = [api("GET", "/tasks?" + p), api("GET", "/tasks/counts")];
+  const reqs = [api("GET", "/tasks?" + p), api("GET", "/tasks/counts"), api("GET", "/timer")];
   // Doska ko'rinishida "Faol" yorlig'ida oxirgi bajarilganlar ham ko'rinsin
   const withDone = ui.view === "board" && ui.tab === "active";
   if (withDone) { const d = new URLSearchParams(p); d.set("tab", "done"); d.set("sort", "created"); d.set("limit", 30); reqs.push(api("GET", "/tasks?" + d)); }
   try {
-    const [tasks, counts, done] = await Promise.all(reqs);
+    const [tasks, counts, timer, done] = await Promise.all(reqs);
     if (my !== seq) return;
-    S.tasks = withDone ? [...tasks, ...done] : tasks; S.counts = counts;
+    S.tasks = withDone ? [...tasks, ...done] : tasks; S.counts = counts; S.timer = timer;
     render();
   } catch (e) { if (e.status !== 401) toast("⚠ " + e.message, "err"); }
 }
@@ -427,6 +446,7 @@ function renderShell() {
     <div style="min-width:0"><b>${esc(me.full_name)}</b><small>${esc([me.position || ROLE[me.role], dep && dep.name].filter(Boolean).join(" · "))}</small></div>`;
   const n = S.counts.unread || 0;
   $("#bellBadge").style.display = n ? "grid" : "none"; $("#bellBadge").textContent = n > 99 ? "99+" : n;
+  renderTimer();
   const onTasks = ui.page === "tasks";
   $("#taskArea").style.display = onTasks ? "" : "none"; $("#pageArea").style.display = onTasks ? "none" : "";
   ["#search", "#sortSel", "#viewSeg"].forEach(s => $(s).style.display = onTasks ? "" : "none");
@@ -442,13 +462,49 @@ function render() {
   ({ board: renderBoard, list: renderList, matrix: renderMatrix })[ui.view]();
 }
 
+/* ---------- Taymer ---------- */
+function renderTimer() {
+  const tm = S.timer;
+  $("#tpill").classList.toggle("show", !!tm);
+  if (!tm) return;
+  $("#tpillTime").textContent = "⏱ " + fmtClock(Date.now() - tm.started_at);
+  $("#tpillTitle").textContent = tm.title;
+  $("#tpill").title = `«${tm.title}» — vazifani ochish`;
+}
+setInterval(() => {
+  if (S.timer) renderTimer();
+  const el = document.getElementById("tClock"); if (el) el.textContent = fmtClock(Date.now() - Number(el.dataset.since));
+}, 1000);
+async function startTimer(id) {
+  const r = await act(() => api("POST", `/tasks/${id}/timer`));
+  if (!r) return null;
+  S.timer = { task_id: r.id, title: r.title, started_at: r.my_timer }; renderTimer();
+  toast(r.stopped_task_id ? "▶ Taymer shu vazifaga o'tkazildi (avvalgisi to'xtatildi)" : "▶ Taymer yoqildi");
+  return r;
+}
+async function stopTimer() {
+  const r = await act(() => api("POST", "/timer/stop"));
+  if (!r) return null;
+  S.timer = null; renderTimer();
+  if (r.stopped) toast(`⏹ «${r.stopped.title}» — ${fmtMin(Math.max(1, r.stopped.minutes))} yozildi`);
+  if (openId) setCur(await act(() => api("GET", `/tasks/${openId}`)));
+  refresh();
+  return r;
+}
+const spentChip = t => {
+  const plan = t.estimate_min ? " / " + fmtMin(t.estimate_min) : "";
+  if (t.timer_running) return `<span class="chip run" title="Taymer yoqiq"><span class="rdot"></span>${t.spent_min ? fmtMin(t.spent_min) : "ishlanmoqda"}${plan}</span>`;
+  if (t.spent_min) return `<span class="chip ${t.estimate_min && t.spent_min > t.estimate_min ? "over" : ""}" title="Sarflangan / reja">⏱ ${fmtMin(t.spent_min)}${plan}</span>`;
+  return t.estimate_min ? `<span class="chip" title="Taxminiy vaqt">⏱ ${fmtMin(t.estimate_min)}</span>` : "";
+};
+
 function cardHtml(t) {
   const board = S.boards.find(b => b.id === t.board_id) || {};
   return `<div class="card p-${t.priority} ${t.status === "done" ? "done" : ""}" draggable="true" data-id="${t.id}">
     <div class="title">${esc(t.title)}</div>
     <div class="meta">
       ${t.due_at ? `<span class="chip ${t.is_late ? "late" : isToday(t) ? "today" : ""}">📅 ${esc(t.due_label)}</span>` : ""}
-      ${t.estimate_min ? `<span class="chip">⏱ ${fmtMin(t.estimate_min)}</span>` : ""}
+      ${spentChip(t)}
       ${t.checklist_total ? `<span class="chip">☑ ${t.checklist_done}/${t.checklist_total}</span>` : ""}
       ${t.comment_count ? `<span class="chip">💬 ${t.comment_count}</span>` : ""}
       ${t.repeat_rule !== "none" ? `<span class="chip">🔁</span>` : ""}
@@ -574,6 +630,25 @@ function closeTask() { openId = null; cur = null; $("#drawer").classList.remove(
 const setCur = r => { if (r && openId === r.id) { cur = r; renderDrawer(); } return r; };
 const patchCur = body => act(() => api("PATCH", `/tasks/${cur.id}`, body)).then(setCur);
 
+function timeSection(t) {
+  const closed = ["done", "cancelled"].includes(t.status);
+  const over = t.estimate_min && t.spent_min > t.estimate_min;
+  const pct = t.estimate_min ? Math.min(100, Math.round(t.spent_min / t.estimate_min * 100)) : 0;
+  const entries = t.time_entries.filter(e => e.ended_at).slice(0, 8);
+  return `<div>
+    <div class="section-t"><span>Sarflangan vaqt</span><span class="count">${t.estimate_min ? `reja: ${fmtMin(t.estimate_min)}` : ""}</span></div>
+    <div class="timer-row">
+      ${closed ? "" : t.my_timer ? `<button class="btn stop" id="tStop">⏹ To'xtatish</button>` : `<button class="btn primary" id="tStart">▶ Boshlash</button>`}
+      <div>${t.my_timer ? `<div class="big" id="tClock" data-since="${t.my_timer}">${fmtClock(Date.now() - t.my_timer)}</div>` : `<div class="big">${fmtMin(t.spent_min) || "0d"}</div>`}
+        <small>${t.my_timer ? `Jami: ${fmtMin(t.spent_min) || "0d"}` : "Jami"}${over ? ` · <span style="color:var(--high)">rejadan +${fmtMin(t.spent_min - t.estimate_min)}</span>` : ""}${t.timer_running && !t.my_timer ? " · boshqa xodim ishlamoqda" : ""}</small></div>
+      <span style="flex:1"></span>
+      <div class="inline-add" style="width:170px"><input id="tMin" type="number" min="1" max="1440" placeholder="daqiqa" title="Qo'lda qo'shish (daqiqa)"/><button class="btn" id="tAdd" title="Qo'lda qo'shish">＋</button></div>
+    </div>
+    ${t.estimate_min ? `<div class="progress ${over ? "over" : ""}" style="margin:10px 0 4px"><div style="width:${pct}%"></div></div>` : ""}
+    ${entries.map(e => `<div class="te"><span>${esc(e.user_name)} · ${fmtWhen(e.started_at)}${e.manual ? " · qo'lda" : ""}</span><b>${fmtMin(Math.max(1, e.minutes))}</b>${e.user_id === S.me.id || t.permissions.manage ? `<button class="x" data-tdel="${e.id}" title="O'chirish">✕</button>` : ""}</div>`).join("")}
+  </div>`;
+}
+
 function renderDrawer() {
   const t = cur; if (!t) return;
   const can = t.permissions.edit, manage = t.permissions.manage;
@@ -605,6 +680,7 @@ function renderDrawer() {
         <label>Teglar</label><input id="fTags" value="${esc(t.tags.join(", "))}" placeholder="o'quv, imtihon" />
         <label>Bergan</label><span>${avatar(t.creator_id)} ${esc(userById(t.creator_id).full_name)}</span>
       </div>
+      ${timeSection(t)}
       ${t.escalated ? `<div class="banner" style="color:var(--high)">⚡ Muddat o'tgani uchun ustuvorlik avtomatik "Dolzarb"ga ko'tarilgan</div>` : ""}
       <div>
         <div class="section-t"><span>Checklist ${t.checklist.length ? `· ${done}/${t.checklist.length}` : ""}</span></div>
@@ -647,6 +723,11 @@ function renderDrawer() {
   $("#ciAdd").onclick = addCi; $("#ciInput").onkeydown = e => e.key === "Enter" && addCi();
   const addCm = async () => { const v = $("#cmInput").value.trim(); if (!v) return; if (setCur(await act(() => api("POST", `/tasks/${t.id}/comments`, { text: v })))) $("#cmInput").focus(); };
   $("#cmAdd").onclick = addCm; $("#cmInput").onkeydown = e => e.key === "Enter" && addCm();
+  $("#tStart") && ($("#tStart").onclick = async () => { setCur(await startTimer(t.id)); refresh(); });
+  $("#tStop") && ($("#tStop").onclick = () => stopTimer());
+  const addMin = async () => { const m = Number($("#tMin").value); if (!m) return; const r = await act(() => api("POST", `/tasks/${t.id}/time`, { minutes: m }), `⏱ +${fmtMin(m)} qo'shildi`); if (r) setCur(r); };
+  $("#tAdd").onclick = addMin; $("#tMin").onkeydown = e => e.key === "Enter" && addMin();
+  document.querySelectorAll("[data-tdel]").forEach(b => b.onclick = () => act(() => api("DELETE", `/tasks/${t.id}/time/${b.dataset.tdel}`)).then(setCur));
   $("#prioBtn").onclick = e => { e.stopPropagation(); openPrioPop(e.currentTarget); };
   $("#dueBtn").onclick = e => { e.stopPropagation(); openDatePop(e.currentTarget); };
 }
@@ -775,12 +856,13 @@ async function renderReports(days = Number(localStorage.getItem("itline-rep-days
       <div class="kpi"><span>O'z vaqtida</span><b style="color:${pctColor(withDue ? Math.round(onTime / withDue * 100) : null)}">${withDue ? Math.round(onTime / withDue * 100) + "%" : "—"}</b></div>
       <div class="kpi"><span>Ochiq vazifalar</span><b>${sum("open")}</b></div>
       <div class="kpi"><span>Kechikkan</span><b style="color:${sum("late") ? "var(--high)" : "inherit"}">${sum("late")}</b></div>
+      <div class="kpi"><span>Sarflangan vaqt</span><b>${fmtMin(sum("spent_min")) || "—"}</b></div>
     </div>
-    <table class="rep"><thead><tr><th>Xodim</th><th class="num">Bajarildi</th><th>O'z vaqtida</th><th class="num">Ochiq</th><th class="num">Kechikkan</th><th class="num">Bajarilgan ish</th></tr></thead>
+    <table class="rep"><thead><tr><th>Xodim</th><th class="num">Bajarildi</th><th>O'z vaqtida</th><th class="num">Ochiq</th><th class="num">Kechikkan</th><th class="num">Bajarilgan ish</th><th class="num">Sarflangan</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td>${avatar(r.user_id)} ${esc(r.full_name)}</td><td class="num">${r.done}</td>
       <td>${r.on_time_pct == null ? `<span class="count">—</span>` : `<div style="display:flex;gap:8px;align-items:center"><div class="bar"><div style="width:${r.on_time_pct}%;background:${pctColor(r.on_time_pct)}"></div></div>${r.on_time_pct}%</div>`}</td>
-      <td class="num">${r.open}</td><td class="num" style="${Number(r.late) ? "color:var(--high);font-weight:600" : ""}">${r.late}</td><td class="num">${fmtMin(Number(r.done_estimate_min)) || "—"}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">Ma'lumot yo'q</td></tr>`}</tbody></table>
-    <p class="count" style="margin-top:10px">"Bajarilgan ish" — bajarilgan vazifalarning taxminiy vaqtlari yig'indisi. "O'z vaqtida" — muddati bor vazifalardan muddatigacha bajarilganlari ulushi.</p>`;
+      <td class="num">${r.open}</td><td class="num" style="${Number(r.late) ? "color:var(--high);font-weight:600" : ""}">${r.late}</td><td class="num">${fmtMin(Number(r.done_estimate_min)) || "—"}</td><td class="num">${fmtMin(Number(r.spent_min)) || "—"}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">Ma'lumot yo'q</td></tr>`}</tbody></table>
+    <p class="count" style="margin-top:10px">"Bajarilgan ish" — bajarilgan vazifalarning taxminiy vaqtlari yig'indisi. "Sarflangan" — taymer va qo'lda yozilgan haqiqiy vaqt. "O'z vaqtida" — muddati bor vazifalardan muddatigacha bajarilganlari ulushi.</p>`;
   $("#repDays").onclick = e => { const b = e.target.closest("[data-days]"); if (b) { localStorage.setItem("itline-rep-days", b.dataset.days); renderReports(Number(b.dataset.days)); } };
 }
 
@@ -877,6 +959,8 @@ $("#quickInput").onkeydown = e => e.key === "Enter" && addQuick();
 $("#quickInput").oninput = parseQuick;
 $("#search").oninput = debounce(refresh, 300);
 $("#sortSel").onchange = refresh;
+$("#tpill").onclick = e => { if (e.target.closest("#tpillStop")) return; S.timer && openTask(S.timer.task_id); };
+$("#tpillStop").onclick = e => { e.stopPropagation(); stopTimer(); };
 $("#bellBtn").onclick = e => { e.stopPropagation(); openNotes(e.currentTarget); };
 $("#themeBtn").onclick = () => { ui.dark = !ui.dark; localStorage.setItem("itline-theme", ui.dark ? "dark" : "light"); renderShell(); };
 $("#logoutBtn").onclick = () => { if (confirm("Tizimdan chiqasizmi?")) logout(); };

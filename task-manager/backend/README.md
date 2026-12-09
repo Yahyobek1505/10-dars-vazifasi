@@ -11,7 +11,7 @@ npm install
 cp .env.example .env        # SESSION_SECRET'ni o'zgartiring, BOT_TOKEN'ni qo'ying
 npm run seed                # namunaviy xodimlar, doskalar, vazifalar + taklif kodlari
 npm start                   # http://localhost:3000/api/health
-npm test                    # 34 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
+npm test                    # 36 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
 ```
 
 `STATIC_DIR=..` bersangiz, server sahifalarni ham beradi:
@@ -49,8 +49,8 @@ Eslatma: bot bir vaqtda faqat bitta joyda ishlay oladi. Vercel'da webhook ulanga
 
 Bot imkoniyatlari:
 - Oddiy matn yuborilsa, vazifa yaratiladi: `ertaga 15:00 jadval tayyorlash @Aziz !dolzarb #o'quv ~2s`
-- `/bugun`, `/mening`, `/kechikkan`, `/berganlarim`, `/yordam`
-- Yangi vazifa, eslatma va kechikish xabarlari ostida tugmalar: 👍 Qabul qildim · ✅ Bajarildi · ⏰ Ertaga · 📂 Ochish
+- `/bugun`, `/mening`, `/kechikkan`, `/berganlarim`, `/taymer`, `/yordam`
+- Yangi vazifa, eslatma va kechikish xabarlari ostida tugmalar: 👍 Qabul qildim · ✅ Bajarildi · ⏰ Ertaga · ▶️ Taymer · 📂 Ochish
 - Vazifa bajarilganda, qabul qilinganda yoki tekshiruvga o'tganda bergan xodimga xabar
 - Har kuni ertalab (`DIGEST_HOUR`, standart 08:00) bugungi va kechikkan vazifalar ro'yxati
 
@@ -63,6 +63,9 @@ Bot imkoniyatlari:
 | Checklist to'liq bajarildi | Vazifa "Tekshiruvda"ga o'tadi |
 | "Jarayonda"ga o'tkazilmoqda | Bir xodimda 3 tadan ko'p bo'lsa, rad etiladi (409) |
 | Takrorlanuvchi vazifa bajarildi | Keyingisi yaratiladi (har kuni / ish kunlari / har hafta / har oy) |
+| Taymer yoqildi | "Yangi" vazifa "Jarayonda"ga o'tadi; xodimning avvalgi taymeri to'xtaydi (bir vaqtda bittasi) |
+| Vazifa bajarildi / o'chirildi | Undagi yoqiq taymerlar to'xtaydi |
+| Taymer 12 soatdan beri yoqiq | 12 soat bilan yopiladi, xodimga xabar |
 
 ## Rollar
 
@@ -97,8 +100,12 @@ Barcha so'rovlar (kirishdan tashqari) `Authorization: Bearer <token>` talab qila
 | POST | `/api/tasks/:id/postpone` | Ertaga shu vaqtga ko'chirish |
 | POST/PATCH/DELETE | `/api/tasks/:id/checklist[/:itemId]` | Checklist qadamlari |
 | POST | `/api/tasks/:id/comments` | Izoh |
+| GET | `/api/timer`; POST `/api/timer/stop` | Joriy taymer (yo'q bo'lsa `null`) va uni to'xtatish |
+| POST | `/api/tasks/:id/timer` | Shu vazifada taymerni boshlash |
+| POST | `/api/tasks/:id/time` | `{ minutes }`: vaqtni qo'lda qo'shish (1–1440) |
+| DELETE | `/api/tasks/:id/time/:entryId` | Vaqt yozuvini o'chirish (o'ziniki yoki rahbar) |
 | GET | `/api/notifications`; POST `/api/notifications/read` | Bildirishnomalar |
-| GET | `/api/reports/summary?from=&to=` | Xodimlar bo'yicha: bajarilgan, o'z vaqtida %, ochiq, kechikkan |
+| GET | `/api/reports/summary?from=&to=` | Xodimlar bo'yicha: bajarilgan, o'z vaqtida %, ochiq, kechikkan, sarflangan vaqt |
 
 ## Tuzilma
 
@@ -119,4 +126,4 @@ src/
 
 ## Keyingi qadamlar
 
-- 2-bosqich: fayl biriktirish, moslashtiriladigan ustunlar, vaqt hisobi (taymer)
+- 2-bosqich: fayl biriktirish, moslashtiriladigan ustunlar

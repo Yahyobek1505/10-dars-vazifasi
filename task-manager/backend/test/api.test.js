@@ -40,7 +40,7 @@ async function call(method, path, body, who, headers = {}) {
 
 before(async () => {
   db = await openDb({ url: PG_URL });
-  if (PG_URL) await db.run("TRUNCATE notifications, activity_log, comments, checklist_items, task_tags, tasks, boards, users, departments, branches, meta RESTART IDENTITY CASCADE");
+  if (PG_URL) await db.run("TRUNCATE time_entries, notifications, activity_log, comments, checklist_items, task_tags, tasks, boards, users, departments, branches, meta RESTART IDENTITY CASCADE");
   svc = createService(db, notifier, () => clock);
   seed = await seedDemo(db, svc);
   const bot = createBot({ svc, tg: fakeTg, webAppUrl: "https://example.test/app" });
@@ -343,4 +343,96 @@ test("avtomatik tekshiruv: so'rov kelganda eslatma yuboriladi, daqiqasiga bir ma
     assert.equal(got.filter(k => k === "reminder").length, 1, "takroran yuborilmaydi");
     assert.equal(Number((await db2.get("SELECT value FROM meta WHERE key = 'last_tick'", [])).value), Math.trunc(t2));
   } finally { srv.close(); await db2.close(); }
+});
+
+test("taymer: boshlash, almashtirish, to'xtatish, qo'lda qo'shish va ruxsatlar", async () => {
+  const a = (await call("POST", "/api/tasks", { title: "Taymer sinovi A", assignee_id: seed.users.dilnoza }, "aziz")).body;
+  const b = (await call("POST", "/api/tasks", { title: "Taymer sinovi B" }, "dilnoza")).body;
+  assert.equal(a.spent_min, 0);
+
+  let r = await call("POST", `/api/tasks/${a.id}/timer`, null, "dilnoza");
+  assert.equal(r.status, 200);
+  assert.equal(r.body.status, "doing", "Yangi vazifa Jarayonda'ga o'tadi");
+  assert.equal(r.body.my_timer, clock);
+  assert.equal(r.body.timer_running, true);
+  assert.equal((await call("GET", "/api/timer", null, "dilnoza")).body.task_id, a.id);
+  assert.equal((await call("POST", `/api/tasks/${a.id}/timer`, null, "dilnoza")).body.time_entries.length, 1, "qayta bosish yangi yozuv ochmaydi");
+
+  // Boshqa bo'lim xodimi begona vazifaga vaqt yoza olmaydi
+  assert.equal((await call("POST", `/api/tasks/${a.id}/timer`, null, "sardor")).status, 404);
+
+  clock += 25 * MIN;
+  r = await call("POST", `/api/tasks/${b.id}/timer`, null, "dilnoza");
+  assert.equal(r.body.stopped_task_id, a.id, "ikkinchi taymer birinchisini to'xtatadi");
+  const aNow = (await call("GET", `/api/tasks/${a.id}`, null, "dilnoza")).body;
+  assert.equal(aNow.spent_min, 25);
+  assert.equal(aNow.my_timer, null);
+  assert.ok(aNow.activity.some(x => x.action === "time" && x.details.includes("25 daq")));
+
+  clock += 10 * MIN;
+  r = await call("POST", "/api/timer/stop", null, "dilnoza");
+  assert.deepEqual(r.body.stopped, { task_id: b.id, title: "Taymer sinovi B", minutes: 10 });
+  assert.equal((await call("GET", "/api/timer", null, "dilnoza")).body, null);
+  assert.equal((await call("POST", "/api/timer/stop", null, "dilnoza")).body.stopped, null);
+
+  // Qo'lda qo'shish
+  assert.equal((await call("POST", `/api/tasks/${a.id}/time`, { minutes: 0 }, "dilnoza")).status, 400);
+  r = await call("POST", `/api/tasks/${a.id}/time`, { minutes: 15 }, "dilnoza");
+  assert.equal(r.status, 201);
+  assert.equal(r.body.spent_min, 40);
+  const list = (await call("GET", "/api/tasks?tab=mine", null, "dilnoza")).body;
+  assert.equal(list.find(t => t.id === a.id).spent_min, 40);
+
+  // O'chirish: begona yozuvni oddiy xodim o'chira olmaydi, bo'lim rahbari o'chira oladi
+  const manual = r.body.time_entries.find(e => e.manual);
+  await call("POST", `/api/tasks/${a.id}/time`, { minutes: 5 }, "aziz");
+  const azizEntry = (await call("GET", `/api/tasks/${a.id}`, null, "dilnoza")).body.time_entries.find(e => e.user_id === seed.users.aziz);
+  assert.equal((await call("DELETE", `/api/tasks/${a.id}/time/${azizEntry.id}`, null, "dilnoza")).status, 403);
+  assert.equal((await call("DELETE", `/api/tasks/${a.id}/time/${manual.id}`, null, "aziz")).body.spent_min, 30);
+
+  // Bajarildi — yoqiq taymer to'xtaydi; yakunlangan vazifaga taymer yoqilmaydi
+  await call("POST", `/api/tasks/${b.id}/timer`, null, "dilnoza");
+  clock += 5 * MIN;
+  r = await call("POST", `/api/tasks/${b.id}/move`, { status: "done" }, "dilnoza");
+  assert.equal(r.body.timer_running, false);
+  assert.equal(r.body.spent_min, 15);
+  assert.equal((await call("POST", `/api/tasks/${b.id}/timer`, null, "dilnoza")).status, 400);
+
+  // Hisobot: sarflangan vaqt
+  const rep = (await call("GET", `/api/reports/summary?from=${clock - DAY}`, null, "admin")).body;
+  assert.equal(rep.find(x => x.user_id === seed.users.dilnoza).spent_min, 40); // 25 + 10 + 5
+  assert.equal(rep.find(x => x.user_id === seed.users.aziz).spent_min, 5);
+});
+
+test("taymer: unutilgan taymer 12 soatda yopiladi; bot tugmalari", async () => {
+  const hook = update => call("POST", "/api/telegram/webhook", update, null, { "x-telegram-bot-api-secret-token": webhookSecretFor(BOT) });
+  const t = (await call("POST", "/api/tasks", { title: "Bot taymer sinovi" }, "dilnoza")).body;
+  const tgId = 5001; // Dilnoza avvalgi testda ulangan
+  tgCalls.length = 0;
+  await hook({ update_id: 900, callback_query: { id: "t1", from: { id: tgId }, data: `t:${t.id}:timer`, message: { message_id: 1, chat: { id: tgId }, text: "x" } } });
+  assert.equal((await call("GET", "/api/timer", null, "dilnoza")).body.task_id, t.id);
+  assert.ok(tgCalls.some(c => c.method === "sendMessage" && c.body.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data === "tm:stop"));
+
+  tgCalls.length = 0;
+  await hook({ update_id: 901, message: { message_id: 2, chat: { id: tgId, type: "private" }, from: { id: tgId }, text: "/taymer" } });
+  assert.ok(tgCalls.find(c => c.method === "sendMessage").body.text.includes("Bot taymer sinovi"));
+
+  // 13 soat unutildi → tick 12 soat bilan yopadi va xabar beradi
+  const started = clock;
+  clock += 13 * HOUR;
+  sent.length = 0;
+  const res = await svc.tick({ digestHour: 99 });
+  assert.equal(res.timers, 1);
+  assert.equal((await call("GET", "/api/timer", null, "dilnoza")).body, null);
+  const e = (await call("GET", `/api/tasks/${t.id}`, null, "dilnoza")).body.time_entries[0];
+  assert.equal(e.ended_at, started + 12 * HOUR);
+  assert.ok(sent.some(s => s.kind === "timer_stale" && s.to === seed.users.dilnoza));
+  assert.equal((await svc.tick({ digestHour: 99 })).timers, 0);
+
+  // tm:stop — taymer yo'q bo'lsa ham xato bermaydi
+  await call("POST", `/api/tasks/${t.id}/timer`, null, "dilnoza");
+  tgCalls.length = 0;
+  await hook({ update_id: 902, callback_query: { id: "t2", from: { id: tgId }, data: "tm:stop", message: { message_id: 3, chat: { id: tgId }, text: "x" } } });
+  assert.equal((await call("GET", "/api/timer", null, "dilnoza")).body, null);
+  assert.ok(tgCalls.find(c => c.method === "answerCallbackQuery").body.text.startsWith("⏹"));
 });

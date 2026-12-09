@@ -23,7 +23,7 @@ export function taskKeyboard(task, kind, webAppUrl) {
       ...(task.status === "new" ? [{ text: "👍 Qabul qildim", callback_data: `t:${task.id}:accept` }] : []),
       { text: "✅ Bajarildi", callback_data: `t:${task.id}:done` },
     ]);
-    rows.push([{ text: "⏰ Ertaga", callback_data: `t:${task.id}:later` }]);
+    rows.push([{ text: "⏰ Ertaga", callback_data: `t:${task.id}:later` }, { text: "▶️ Taymer", callback_data: `t:${task.id}:timer` }]);
   }
   if (task && webAppUrl) rows.push([{ text: "📂 Ochish", web_app: { url: `${webAppUrl}#task=${task.id}` } }]);
   return rows.length ? { inline_keyboard: rows } : undefined;

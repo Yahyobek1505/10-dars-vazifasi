@@ -4,7 +4,7 @@
 
 import { randomBytes } from "node:crypto";
 import { parseQuick } from "./parse.js";
-import { DAY, MIN, HOUR, atDay, startOfDay, localParts, fmtDue } from "./tz.js";
+import { DAY, MIN, HOUR, atDay, startOfDay, localParts, fmtDue, fmtMin } from "./tz.js";
 
 export const STATUSES = ["new", "doing", "review", "done", "cancelled"];
 export const STATUS_NAMES = { new: "Yangi", doing: "Jarayonda", review: "Tekshiruvda", done: "Bajarildi", cancelled: "Bekor qilingan" };
@@ -171,8 +171,11 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
   }
 
   /* ---------------- Vazifalar: o'qish ---------------- */
-  const LIST_SQL = `
+  // now() — butun son, shuning uchun SQL ichiga to'g'ridan-to'g'ri qo'yiladi
+  const listSql = () => `
     SELECT t.*, b.name AS board_name, b.department_id AS board_department_id,
+      (SELECT COALESCE(SUM(COALESCE(e.ended_at, ${Math.trunc(now())}) - e.started_at), 0) FROM time_entries e WHERE e.task_id = t.id) AS spent_ms,
+      (SELECT COUNT(*) FROM time_entries e WHERE e.task_id = t.id AND e.ended_at IS NULL) AS timers_running,
       (SELECT COUNT(*) FROM checklist_items c WHERE c.task_id = t.id) AS checklist_total,
       (SELECT COUNT(*) FROM checklist_items c WHERE c.task_id = t.id AND c.done = 1) AS checklist_done,
       (SELECT COUNT(*) FROM comments m WHERE m.task_id = t.id) AS comment_count,
@@ -180,9 +183,10 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     FROM tasks t JOIN boards b ON b.id = t.board_id`;
 
   function shape(t) {
-    const { tag_list, ...rest } = t;
+    const { tag_list, spent_ms, timers_running, ...rest } = t;
     return {
       ...rest, all_day: !!t.all_day, escalated: !!t.escalated,
+      spent_min: Math.floor(Number(spent_ms ?? 0) / MIN), timer_running: Number(timers_running ?? 0) > 0,
       tags: tag_list ? tag_list.split(",").sort() : [],
       is_late: !!(t.due_at && t.due_at < now() && !["done", "cancelled"].includes(t.status)),
       due_label: t.due_at ? fmtDue(t, now()) : null,
@@ -219,7 +223,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     const order = { priority: `${prio}, t.due_at IS NULL, t.due_at`, created: "t.created_at DESC", due: `t.due_at IS NULL, t.due_at, ${prio}` }[f.sort ?? "due"];
     if (!order) throw bad("Saralash noto'g'ri");
     const limit = Math.min(Math.max(+f.limit || 200, 1), 500);
-    return (await q(`${LIST_SQL} WHERE ${where.join(" AND ")} ORDER BY ${order}, t.id LIMIT ${limit}`, ...params)).map(shape);
+    return (await q(`${listSql()} WHERE ${where.join(" AND ")} ORDER BY ${order}, t.id LIMIT ${limit}`, ...params)).map(shape);
   }
 
   async function counts(actor) {
@@ -235,11 +239,15 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
 
   async function getTask(actor, id) {
     await loadTask(actor, id);
-    const t = shape(await one(`${LIST_SQL} WHERE t.id = ?`, id));
+    const t = shape(await one(`${listSql()} WHERE t.id = ?`, id));
     t.checklist = (await q("SELECT id, text, done, position FROM checklist_items WHERE task_id = ? ORDER BY position, id", id)).map(c => ({ ...c, done: !!c.done }));
     t.comments = await q("SELECT c.id, c.text, c.created_at, c.user_id, u.full_name AS user_name FROM comments c JOIN users u ON u.id = c.user_id WHERE c.task_id = ? ORDER BY c.id", id);
     t.activity = await q("SELECT a.action, a.details, a.created_at, u.full_name AS user_name FROM activity_log a LEFT JOIN users u ON u.id = a.user_id WHERE a.task_id = ? ORDER BY a.id DESC LIMIT 50", id);
     t.permissions = { edit: await canEdit(actor, t), manage: await canManage(actor, t) };
+    t.time_entries = (await q(`SELECT e.id, e.user_id, u.full_name AS user_name, e.started_at, e.ended_at, e.manual
+                               FROM time_entries e JOIN users u ON u.id = e.user_id WHERE e.task_id = ? ORDER BY e.started_at DESC LIMIT 30`, id))
+      .map(e => ({ ...e, manual: !!e.manual, minutes: Math.floor(((e.ended_at ?? now()) - e.started_at) / MIN) }));
+    t.my_timer = t.time_entries.find(e => e.user_id === actor.id && e.ended_at == null)?.started_at ?? null;
     return t;
   }
 
@@ -368,6 +376,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     const ts = now();
     const next = await db.transaction(async () => {
       await run("UPDATE tasks SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?", status, status === "done" ? ts : null, ts, id);
+      if (["done", "cancelled"].includes(status)) await stopTaskTimers(id);
       await log(id, system ? null : actor.id, "status", `${STATUS_NAMES[t.status]} → ${STATUS_NAMES[status]}${system ? " (avtomatik)" : ""}`);
       if (t.status === "done" && t.repeat_rule !== "none") await unspawnRepeat(t);
       return status === "done" && t.repeat_rule !== "none" && t.due_at ? spawnRepeat(t) : null;
@@ -418,6 +427,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
   async function deleteTask(actor, id) {
     await loadTask(actor, id, "manage");
     await run("UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id = ?", now(), now(), id);
+    await stopTaskTimers(id);
     await log(id, actor.id, "deleted");
     return { ok: true };
   }
@@ -456,6 +466,87 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
       if (uid !== actor.id) await notify(uid, t, "comment", `💬 ${actor.full_name} izoh qoldirdi («${t.title}»):\n${body.slice(0, 300)}`);
     }
     return getTask(actor, taskId);
+  }
+
+  /* ---------------- Vaqt hisobi (taymer) ---------------- */
+  // Har bir xodimda bir vaqtda faqat bitta taymer yoqiq bo'ladi (baza ham shuni kafolatlaydi: idx_time_running)
+  const TIMER_MAX = 12 * HOUR; // unutilgan taymer shundan keyin avtomatik to'xtaydi
+  const runningOf = userId => one(`SELECT e.*, t.title FROM time_entries e JOIN tasks t ON t.id = e.task_id WHERE e.user_id = ? AND e.ended_at IS NULL`, userId);
+
+  async function closeEntry(e, endAt, note = "") {
+    const { changes } = await run("UPDATE time_entries SET ended_at = ? WHERE id = ? AND ended_at IS NULL", endAt, e.id);
+    if (changes) await log(e.task_id, e.user_id, "time", `⏱ ${fmtMin(Math.max(1, Math.round((endAt - e.started_at) / MIN)))}${note}`);
+    return changes === 1;
+  }
+  async function stopTaskTimers(taskId) {
+    for (const e of await q("SELECT * FROM time_entries WHERE task_id = ? AND ended_at IS NULL", taskId)) await closeEntry(e, now());
+  }
+
+  /** Joriy taymer (yo'q bo'lsa null) */
+  async function currentTimer(actor) {
+    const e = await runningOf(actor.id);
+    return e ? { id: e.id, task_id: e.task_id, title: e.title, started_at: e.started_at } : null;
+  }
+
+  async function startTimer(actor, taskId) {
+    const t = await loadTask(actor, taskId, "edit");
+    if (["done", "cancelled"].includes(t.status)) throw bad("Yakunlangan vazifaga vaqt yozib bo'lmaydi");
+    const cur = await runningOf(actor.id);
+    if (cur?.task_id === taskId) return getTask(actor, taskId);
+    try {
+      await db.transaction(async () => {
+        if (cur) await closeEntry(cur, now());
+        await insert("INSERT INTO time_entries (task_id, user_id, started_at, created_at) VALUES (?,?,?,?)", taskId, actor.id, now(), now());
+      });
+    } catch (e) {
+      if (/UNIQUE|duplicate key/i.test(e.message)) throw new HttpError(409, "Taymer allaqachon yoqilgan. Sahifani yangilang.");
+      throw e;
+    }
+    // Ishni boshladi — "Yangi" vazifa "Jarayonda"ga o'tadi (limit to'lgan bo'lsa ham taymer ishlayveradi)
+    if (t.status === "new") await moveTask(actor, taskId, "doing").catch(e => { if (!(e instanceof HttpError)) throw e; });
+    const res = await getTask(actor, taskId);
+    if (cur) res.stopped_task_id = cur.task_id;
+    return res;
+  }
+
+  async function stopTimer(actor) {
+    const cur = await runningOf(actor.id);
+    if (!cur) return { stopped: null };
+    await closeEntry(cur, now());
+    return { stopped: { task_id: cur.task_id, title: cur.title, minutes: Math.round((now() - cur.started_at) / MIN) } };
+  }
+
+  /** Qo'lda vaqt qo'shish (taymerni yoqishni unutgan bo'lsa) */
+  async function addTime(actor, taskId, minutes) {
+    await loadTask(actor, taskId, "edit");
+    if (!(Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440)) throw bad("Vaqt daqiqada, 1–1440");
+    const end = now();
+    await insert("INSERT INTO time_entries (task_id, user_id, started_at, ended_at, manual, created_at) VALUES (?,?,?,?,1,?)", taskId, actor.id, end - minutes * MIN, end, end);
+    await log(taskId, actor.id, "time", `⏱ ${fmtMin(minutes)} (qo'lda)`);
+    return getTask(actor, taskId);
+  }
+
+  async function deleteTime(actor, taskId, entryId) {
+    const t = await loadTask(actor, taskId);
+    const e = await one("SELECT * FROM time_entries WHERE id = ? AND task_id = ?", entryId, taskId);
+    if (!e) throw notFound("Yozuv topilmadi");
+    if (e.user_id !== actor.id && !(await canManage(actor, t))) throw forbidden("Faqat o'zingizning yozuvingizni o'chira olasiz");
+    await run("DELETE FROM time_entries WHERE id = ?", entryId);
+    await log(taskId, actor.id, "time", `⏱ yozuv o'chirildi (${fmtMin(Math.max(1, Math.round(((e.ended_at ?? now()) - e.started_at) / MIN)))})`);
+    return getTask(actor, taskId);
+  }
+
+  /** Unutilgan taymerlar: 12 soatdan oshsa, 12 soat bilan yopiladi va xodimga xabar beriladi */
+  async function runStaleTimers() {
+    const rows = await q("SELECT e.*, t.title, t.status FROM time_entries e JOIN tasks t ON t.id = e.task_id WHERE e.ended_at IS NULL AND e.started_at < ?", now() - TIMER_MAX);
+    let n = 0;
+    for (const e of rows) {
+      if (!(await closeEntry(e, e.started_at + TIMER_MAX, " (avtomatik to'xtatildi)"))) continue;
+      await notify(e.user_id, { id: e.task_id, title: e.title, status: e.status }, "timer_stale",
+        `⏱ Taymer 12 soatdan beri yoqiq edi — avtomatik to'xtatildi:\n«${e.title}»\nKerak bo'lsa, vaqtni vazifa oynasida to'g'rilang.`);
+      n++;
+    }
+    return n;
   }
 
   /* ---------------- Rejalashtirilgan ishlar ---------------- */
@@ -515,7 +606,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
 
   /** Rejalashtiruvchi bir qadami: eslatmalar, kechikishlar va (kuniga bir marta) ertalabki hisobot */
   async function tick({ digestHour = 8 } = {}) {
-    const res = { reminders: await runReminders(), overdue: await runOverdue(), digest: 0 };
+    const res = { reminders: await runReminders(), overdue: await runOverdue(), timers: await runStaleTimers(), digest: 0 };
     const today = String(startOfDay(now()));
     if (localParts(now()).h >= digestHour) {
       // Atomar: faqat bitta chaqiruv kunlik hisobotni yuboradi
@@ -545,7 +636,18 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
         SUM(CASE WHEN ${inRange} THEN COALESCE(t.estimate_min, 0) ELSE 0 END) AS done_estimate_min
       FROM users u JOIN tasks t ON t.assignee_id = u.id AND t.deleted_at IS NULL JOIN boards b ON b.id = t.board_id
       WHERE 1=1 ${depFilter} GROUP BY u.id, u.full_name ORDER BY u.full_name`, ...params);
-    return rows.map(r => ({ ...r, on_time_pct: r.done_with_due ? Math.round(r.done_on_time / r.done_with_due * 100) : null }));
+    // Sarflangan vaqt: davr ichida boshlangan yozuvlar (yoqiq taymer — hozirgacha)
+    const spent = await q(`
+      SELECT u.id AS user_id, u.full_name, SUM(COALESCE(e.ended_at, ${Math.trunc(now())}) - e.started_at) AS ms
+      FROM time_entries e JOIN users u ON u.id = e.user_id JOIN tasks t ON t.id = e.task_id AND t.deleted_at IS NULL JOIN boards b ON b.id = t.board_id
+      WHERE e.started_at BETWEEN ${f} AND ${t} ${depFilter} GROUP BY u.id, u.full_name`, ...params);
+    const byUser = new Map(rows.map(r => [r.user_id, r]));
+    for (const s of spent) {
+      if (!byUser.has(s.user_id)) byUser.set(s.user_id, { user_id: s.user_id, full_name: s.full_name, done: 0, done_on_time: 0, done_with_due: 0, open: 0, late: 0, done_estimate_min: 0 });
+      byUser.get(s.user_id).spent_min = Math.floor(Number(s.ms) / MIN);
+    }
+    return [...byUser.values()].sort((a, b) => a.full_name.localeCompare(b.full_name))
+      .map(r => ({ ...r, spent_min: r.spent_min ?? 0, on_time_pct: r.done_with_due ? Math.round(r.done_on_time / r.done_with_due * 100) : null }));
   }
 
   /* ---------------- Kompyuterdan kirish: bot orqali tasdiqlash ---------------- */
@@ -625,6 +727,8 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     // tasks
     listTasks, counts, getTask, createTask, previewTask, updateTask, moveTask, postponeTask, deleteTask,
     addChecklist, updateChecklist, deleteChecklist, addComment,
+    // time tracking
+    currentTimer, startTimer, stopTimer, addTime, deleteTime, runStaleTimers,
     // notifications
     listNotifications, markNotificationsRead,
     // jobs

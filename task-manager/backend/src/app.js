@@ -174,6 +174,12 @@ export function createApp({
   api.delete("/tasks/:id/checklist/:itemId", send(req => svc.deleteChecklist(req.user, id(req.params.id), id(req.params.itemId))));
   api.post("/tasks/:id/comments", send(req => svc.addComment(req.user, id(req.params.id), req.body?.text), 201));
 
+  api.get("/timer", send(req => svc.currentTimer(req.user)));
+  api.post("/timer/stop", send(req => svc.stopTimer(req.user)));
+  api.post("/tasks/:id/timer", send(req => svc.startTimer(req.user, id(req.params.id))));
+  api.post("/tasks/:id/time", send(req => svc.addTime(req.user, id(req.params.id), req.body?.minutes), 201));
+  api.delete("/tasks/:id/time/:entryId", send(req => svc.deleteTime(req.user, id(req.params.id), id(req.params.entryId))));
+
   api.get("/notifications", send(req => svc.listNotifications(req.user, req.query.limit)));
   api.post("/notifications/read", send(req => svc.markNotificationsRead(req.user, req.body?.ids)));
 

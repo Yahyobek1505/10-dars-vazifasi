@@ -30,6 +30,7 @@
   .tgbar .sp { flex: 1; } body.tg .tgbar { display: none; }
 
   .scroll { flex: 1; overflow-y: auto; padding-bottom: 120px; }
+  body.timing .scroll { padding-bottom: 190px; }
   .head { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 12px 14px 8px; }
   .profile { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 8px; }
   .profile .who { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 0 4px; }
@@ -95,6 +96,23 @@
   .toast .cd { background: rgba(0,0,0,.25); border-radius: 999px; padding: 4px 10px; font-size: 13px; color: var(--text); }
   .toast .act { flex: 1; border: 1.5px solid var(--ok); border-radius: 12px; padding: 10px; color: var(--ok); font-weight: 700; }
   @keyframes up { from { transform: translateY(20px); opacity: 0; } }
+  /* Taymer */
+  .tbar { position: absolute; left: 14px; right: 14px; bottom: 98px; z-index: 6; display: none; align-items: center; gap: 10px; background: var(--surface); border: 1.5px solid var(--accent); border-radius: 18px; padding: 10px 10px 10px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.35); cursor: pointer; }
+  .tbar.show { display: flex; animation: up .2s ease; }
+  .tbar .tt { flex: 1; min-width: 0; } .tbar .tt b { display: block; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .tbar .tt span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tbar button { width: 38px; height: 38px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: 16px; flex: none; }
+  .pill.run { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .pill.over { color: var(--high); background: color-mix(in srgb, var(--high) 15%, transparent); }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 4px; animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .timer-box { display: flex; align-items: center; gap: 12px; }
+  .timer-btn { flex: none; padding: 12px 16px; border-radius: 14px; font-weight: 700; background: var(--accent); color: #fff; }
+  .timer-btn.stop { background: color-mix(in srgb, var(--high) 18%, transparent); color: var(--high); }
+  .timer-box .big { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .timer-box small { display: block; color: var(--muted); font-size: 12px; }
+  .prog.over div { background: var(--high); }
+  .te { display: flex; gap: 8px; font-size: 13px; color: var(--muted); padding: 4px 0; } .te span { flex: 1; } .te button { color: var(--muted); }
 
   /* Bottom sheet */
   .shade { position: absolute; inset: 0; background: rgba(0,0,0,.5); z-index: 30; display: none; }
@@ -192,6 +210,7 @@
     <div id="list"></div>
   </div>
 
+  <div class="tbar" id="tbar"><div class="tt"><b id="tbarTime">0:00</b><span id="tbarTitle"></span></div><button id="tbarStop" title="To'xtatish">⏹</button></div>
   <div class="fab-row" id="fabs" style="display:none">
     <button class="fab mic" id="micBtn" title="Ovoz bilan qo'shish">🎤</button>
     <button class="fab main" id="addBtn" title="Yangi vazifa">＋</button>
@@ -224,6 +243,7 @@ const hhmm = ts => { const p = parts(ts); return `${pad(p.h)}:${pad(p.mi)}`; };
 const isoDate = ts => { const p = parts(ts); return `${p.y}-${pad(p.mo + 1)}-${pad(p.d)}`; };
 const fromLocal = (date, time) => Date.parse(`${date}T${time}:00Z`) - OFF;
 const fmtMin = m => !m ? "" : m >= 60 ? `${Math.floor(m / 60)}s${m % 60 ? " " + m % 60 + "d" : ""}` : `${m}d`;
+const fmtClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`; };
 const fmtWhen = ts => { const p = parts(ts), today = sod(Date.now()); const dd = sod(ts) === today ? "Bugun" : sod(ts) === today - DAY ? "Kecha" : `${p.d}.${pad(p.mo + 1)}`; return `${dd} ${hhmm(ts)}`; };
 
 /* ---------- Ma'lumotnomalar ---------- */
@@ -233,11 +253,11 @@ const PCOL = { high: "var(--high)", mid: "var(--mid)", low: "var(--low)", none: 
 const ROLE = { admin: "Admin", manager: "Bo'lim rahbari", staff: "Xodim" };
 const REMIND = [["none", "🔕 Eslatmasiz"], ["ontime", "⏰ O'z vaqtida"], ["15m", "⏰ 15 daq oldin"], ["1h", "⏰ 1 soat oldin"], ["1d", "⏰ 1 kun oldin"]];
 const REPEAT = [["none", "Takrorlanmaydi"], ["daily", "🔁 Har kuni"], ["weekdays", "🔁 Ish kunlari"], ["weekly", "🔁 Har hafta"], ["monthly", "🔁 Har oy"]];
-const ACTION = { created: "yaratdi", updated: "o'zgartirdi", status: "holat", auto: "⚡ avtomatik", deleted: "o'chirdi" };
+const ACTION = { created: "yaratdi", updated: "o'zgartirdi", status: "holat", auto: "⚡ avtomatik", deleted: "o'chirdi", time: "vaqt" };
 
 /* ---------- Holat ---------- */
 let TOKEN = null;
-const S = { me: null, users: [], boards: [], departments: [], tasks: [], counts: {}, botUsername: null, notes: [] };
+const S = { me: null, users: [], boards: [], departments: [], tasks: [], counts: {}, botUsername: null, notes: [], timer: null };
 const ui = { tab: "active", sort: "due", filters: { priority: null, board: null }, closed: { done: false }, light: document.body.classList.contains("light") };
 const userById = id => S.users.find(u => u.id === id) || { id, full_name: "—", color: "#7d869b" };
 const boardById = id => S.boards.find(b => b.id === id) || { name: "—" };
@@ -310,9 +330,9 @@ async function refresh() {
   if (ui.filters.priority) p.set("priority", ui.filters.priority);
   if (ui.filters.board) p.set("board", ui.filters.board);
   try {
-    const [tasks, counts] = await Promise.all([api("GET", "/tasks?" + p), api("GET", "/tasks/counts")]);
+    const [tasks, counts, timer] = await Promise.all([api("GET", "/tasks?" + p), api("GET", "/tasks/counts"), api("GET", "/timer")]);
     if (seq !== listSeq) return; // eskirgan javob
-    S.tasks = tasks; S.counts = counts;
+    S.tasks = tasks; S.counts = counts; S.timer = timer;
     render();
   } catch (e) { showToast(e.message, null, 5, true); }
 }
@@ -350,7 +370,46 @@ function render() {
     bindSwipe();
   }
   renderBell();
+  renderTimer();
 }
+
+/* ---------- Taymer ---------- */
+function renderTimer() {
+  const tm = S.timer;
+  $("#tbar").classList.toggle("show", !!tm && !sheetOpen);
+  document.body.classList.toggle("timing", !!tm);
+  if (!tm) return;
+  $("#tbarTime").textContent = "⏱ " + fmtClock(Date.now() - tm.started_at);
+  $("#tbarTitle").textContent = tm.title;
+}
+setInterval(() => {
+  if (S.timer) renderTimer();
+  const el = document.getElementById("tClock"); if (el && el.dataset.since) el.textContent = fmtClock(Date.now() - Number(el.dataset.since));
+}, 1000);
+async function startTimer(id) {
+  const r = await act(() => api("POST", `/tasks/${id}/timer`));
+  if (!r) return null;
+  hapticOk();
+  S.timer = { task_id: r.id, title: r.title, started_at: r.my_timer };
+  showToast(r.stopped_task_id ? "▶️ Taymer shu vazifaga o'tkazildi (avvalgisi to'xtatildi)" : "▶️ Taymer yoqildi");
+  refresh();
+  return r;
+}
+async function stopTimer() {
+  const r = await act(() => api("POST", "/timer/stop"));
+  if (!r) return null;
+  haptic("medium");
+  S.timer = null; renderTimer();
+  if (r.stopped) showToast(`⏹ «${r.stopped.title}» — ${fmtMin(Math.max(1, r.stopped.minutes))} yozildi`);
+  refresh();
+  return r;
+}
+const spentPill = t => {
+  if (t.timer_running) return `<span class="pill run"><span class="dot"></span>${t.spent_min ? fmtMin(t.spent_min) : "ishlanmoqda"}${t.estimate_min ? " / " + fmtMin(t.estimate_min) : ""}</span>`;
+  if (t.spent_min) return `<span class="pill ${t.estimate_min && t.spent_min > t.estimate_min ? "over" : ""}">⏱ ${fmtMin(t.spent_min)}${t.estimate_min ? " / " + fmtMin(t.estimate_min) : ""}</span>`;
+  return t.estimate_min ? `<span class="pill">⏱ ${fmtMin(t.estimate_min)}</span>` : "";
+};
+
 function cardHtml(t) {
   const done = t.status === "done";
   const who = t.assignee_id === S.me.id ? (t.creator_id !== S.me.id ? `${esc(firstName(userById(t.creator_id)))} → Men` : "Men") : esc(userById(t.assignee_id).full_name);
@@ -363,7 +422,7 @@ function cardHtml(t) {
         <div class="meta">
           ${t.priority !== "none" ? `<span>${flag(t.priority)}</span>` : ""}
           ${t.due_at ? `<span class="pill ${t.is_late ? "late" : isToday(t) ? "today" : ""}">📅 ${esc(t.due_label)}</span>` : ""}
-          ${t.estimate_min ? `<span class="pill">⏱ ${fmtMin(t.estimate_min)}</span>` : ""}
+          ${spentPill(t)}
           ${t.checklist_total ? `<span class="pill">☑ ${t.checklist_done}/${t.checklist_total}</span>` : ""}
           ${t.comment_count ? `<span class="pill">💬 ${t.comment_count}</span>` : ""}
           ${t.repeat_rule !== "none" ? `<span class="pill">🔁</span>` : ""}
@@ -436,7 +495,7 @@ function showToast(text, action, secs = action ? 5 : 3, isErr = false) {
 let sheetOpen = false;
 function openSheet(html, bind) {
   $("#sbody").innerHTML = html; bind && bind();
-  $("#sheet").classList.add("show"); $("#shade").classList.add("show"); sheetOpen = true;
+  $("#sheet").classList.add("show"); $("#shade").classList.add("show"); sheetOpen = true; renderTimer();
   if (TG) { TG.BackButton.show(); TG.BackButton.offClick(closeSheet); TG.BackButton.onClick(closeSheet); }
 }
 function closeSheet() {
@@ -552,6 +611,24 @@ async function openTask(id, focusDate) {
         <select class="inp" id="dRep">${REPEAT.map(([k, n]) => `<option value="${k}" ${t.repeat_rule === k ? "selected" : ""}>${n}</option>`).join("")}</select>
       </div></div>`;
   };
+  const timeBox = () => {
+    const closed = ["done", "cancelled"].includes(t.status);
+    const pct = t.estimate_min ? Math.min(100, Math.round(t.spent_min / t.estimate_min * 100)) : 0;
+    const over = t.estimate_min && t.spent_min > t.estimate_min;
+    const mine = t.time_entries.filter(e => e.ended_at).slice(0, 5);
+    return `<div id="timeBox"><div class="lbl">Sarflangan vaqt</div>
+      <div class="timer-box">
+        ${closed ? "" : t.my_timer
+          ? `<button class="timer-btn stop" id="tStop">⏹ To'xtatish</button>`
+          : `<button class="timer-btn" id="tStart">▶️ Boshlash</button>`}
+        <div>${t.my_timer ? `<div class="big" id="tClock" data-since="${t.my_timer}">${fmtClock(Date.now() - t.my_timer)}</div>` : `<div class="big">${t.spent_min ? fmtMin(t.spent_min) : "0d"}</div>`}
+          <small>${t.my_timer ? `Jami: ${fmtMin(t.spent_min) || "0d"}` : "Jami"}${t.estimate_min ? ` · reja ${fmtMin(t.estimate_min)}` : ""}${over ? ` · <span style="color:var(--high)">+${fmtMin(t.spent_min - t.estimate_min)}</span>` : ""}</small></div>
+      </div>
+      ${t.estimate_min ? `<div class="prog ${over ? "over" : ""}" style="margin-top:10px"><div style="width:${pct}%"></div></div>` : ""}
+      <div class="chips" style="margin-top:10px"><span style="font-size:12px;color:var(--muted);align-self:center">Qo'lda:</span>${[15, 30, 60].map(m => `<button class="chip" data-ta="${m}">+${fmtMin(m)}</button>`).join("")}</div>
+      ${mine.length ? `<div style="margin-top:8px">${mine.map(e => `<div class="te"><span>${esc(e.user_name)} · ${fmtWhen(e.started_at)}${e.manual ? " · qo'lda" : ""}</span><b>${fmtMin(Math.max(1, e.minutes))}</b>${e.user_id === S.me.id || t.permissions.manage ? `<button data-tdel="${e.id}" title="O'chirish">✕</button>` : ""}</div>`).join("")}</div>` : ""}
+    </div>`;
+  };
   const html = () => {
     const done = t.checklist.filter(c => c.done).length;
     return `
@@ -568,6 +645,7 @@ async function openTask(id, focusDate) {
       <div style="font-size:12px;color:var(--muted);margin-top:6px">Bergan: ${esc(userById(t.creator_id).full_name)}</div></div>
     ${dateBox()}
     <div><div class="lbl">Taxminiy vaqt</div><div class="chips">${[15, 30, 60, 90, 120, 240].map(m => `<button class="chip ${t.estimate_min === m ? "on" : ""}" data-te="${m}">${fmtMin(m)}</button>`).join("")}</div></div>
+    ${timeBox()}
     <div><div class="lbl">Checklist ${t.checklist.length ? `· ${done}/${t.checklist.length}` : ""}</div>
       ${t.checklist.length ? `<div class="prog"><div style="width:${Math.round(done / t.checklist.length * 100)}%"></div></div>` : ""}
       ${t.checklist.map(c => `<label class="ci ${c.done ? "on" : ""}"><input type="checkbox" data-ci="${c.id}" ${c.done ? "checked" : ""}/><span>${esc(c.text)}</span><button class="del" data-cdel="${c.id}">✕</button></label>`).join("")}
@@ -593,6 +671,10 @@ async function openTask(id, focusDate) {
     document.querySelectorAll("[data-tp]").forEach(b => b.onclick = () => { haptic(); patch({ priority: b.dataset.tp }); });
     $("#tAssignee") && ($("#tAssignee").onchange = async e => { const r = await patch({ assignee_id: Number(e.target.value) }); if (r && r.assignee_id !== S.me.id) showToast(`${userById(r.assignee_id).full_name}ga bot orqali xabar yuborildi`); });
     document.querySelectorAll("[data-te]").forEach(b => b.onclick = () => { haptic(); patch({ estimate_min: +b.dataset.te }); });
+    $("#tStart") && ($("#tStart").onclick = async () => { const r = await startTimer(id); if (r) { t = r; re(); } });
+    $("#tStop") && ($("#tStop").onclick = async () => { if (await stopTimer()) { const r = await act(() => api("GET", `/tasks/${id}`)); if (r) { t = r; re(); } } });
+    document.querySelectorAll("[data-ta]").forEach(b => b.onclick = async () => { const r = await act(() => api("POST", `/tasks/${id}/time`, { minutes: +b.dataset.ta }), `⏱ +${fmtMin(+b.dataset.ta)} qo'shildi`); if (r) { t = r; re(); } });
+    document.querySelectorAll("[data-tdel]").forEach(b => b.onclick = async () => { const r = await act(() => api("DELETE", `/tasks/${id}/time/${b.dataset.tdel}`)); if (r) { t = r; re(); } });
     document.querySelectorAll("[data-dm]").forEach(b => b.onclick = () => {
       if (b.dataset.dm === "dur" && !t.start_at) { const base = t.due_at ? sod(t.due_at) : sod(Date.now()); patch({ start_at: base + 13 * HOUR, end_at: base + 14 * HOUR }); }
       if (b.dataset.dm === "date" && t.start_at) patch({ start_at: null, end_at: null, due_at: t.due_at });
@@ -792,6 +874,8 @@ $("#search").oninput = debounce(refresh, 300);
 $("#filterBtn").onclick = () => { $("#filters").classList.toggle("show"); render(); };
 $("#sortBtn").onclick = () => { ui.sort = ui.sort === "due" ? "priority" : "due"; showToast(ui.sort === "priority" ? "Saralash: ustuvorlik bo'yicha" : "Saralash: muddat bo'yicha"); refresh(); };
 $("#addBtn").onclick = () => { haptic(); openNew(); };
+$("#tbar").onclick = e => { if (e.target.closest("#tbarStop")) return; S.timer && openTask(S.timer.task_id); };
+$("#tbarStop").onclick = () => stopTimer();
 $("#bellBtn").onclick = openBell;
 $("#setBtn").onclick = openSettings;
 $("#meBtn").onclick = openSettings;

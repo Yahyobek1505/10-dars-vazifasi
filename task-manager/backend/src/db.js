@@ -110,6 +110,18 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at ${INT} NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, read);
+CREATE TABLE IF NOT EXISTS time_entries (
+  id ${ID},
+  task_id ${INT} NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  user_id ${INT} NOT NULL REFERENCES users(id),
+  started_at ${INT} NOT NULL,
+  ended_at ${INT},
+  manual ${INT} NOT NULL DEFAULT 0,
+  created_at ${INT} NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_time_task ON time_entries(task_id);
+CREATE INDEX IF NOT EXISTS idx_time_user ON time_entries(user_id, ended_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_time_running ON time_entries(user_id) WHERE ended_at IS NULL;
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 `;
 }

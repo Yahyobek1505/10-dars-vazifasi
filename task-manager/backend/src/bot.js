@@ -1,7 +1,7 @@
 // Telegram bot: buyruqlar, oddiy matndan vazifa yaratish va tugmalar (callback).
 // Ikki rejimda ishlaydi: webhook (Vercel) yoki long polling (kompyuterda).
 import { STATUS_NAMES, PRIORITY_NAMES, HttpError } from "./service.js";
-import { fmtDue, fmtMin } from "./tz.js";
+import { fmtDue, fmtMin, MIN } from "./tz.js";
 
 const HELP = `🤖 IT-Line Vazifalar boti
 
@@ -13,6 +13,7 @@ ertaga 15:00 dars jadvalini tayyorlash @Aziz !dolzarb #o'quv ~2s
 /mening — barcha faol vazifalarim
 /kechikkan — muddati o'tganlar
 /berganlarim — men bergan vazifalar
+/taymer — yoqiq taymer (to'xtatish)
 /yordam — shu yo'riqnoma`;
 
 export const BOT_COMMANDS = [
@@ -20,6 +21,7 @@ export const BOT_COMMANDS = [
   { command: "mening", description: "Faol vazifalarim" },
   { command: "kechikkan", description: "Muddati o'tganlar" },
   { command: "berganlarim", description: "Men bergan vazifalar" },
+  { command: "taymer", description: "Yoqiq taymer" },
   { command: "yordam", description: "Yo'riqnoma" },
 ];
 
@@ -84,6 +86,12 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
         return say(chat, listText("📋 Faol vazifalaringiz", await svc.listTasks(user, { tab: "mine" })), appButton);
       case "/kechikkan":
         return say(chat, listText("⚠️ Kechikkan vazifalar", (await svc.listTasks(user, { tab: "late" })).filter(t => t.assignee_id === user.id || t.creator_id === user.id)), appButton);
+      case "/taymer": {
+        const cur = await svc.currentTimer(user);
+        if (!cur) return say(chat, "⏱ Hozir taymer yoqilmagan.\nVazifa xabaridagi «▶️ Taymer» tugmasi yoki ilova orqali boshlang.", appButton);
+        return say(chat, `⏱ Taymer yoqiq: «${cur.title}»\nBoshlangan: ${fmtMin(Math.max(1, Math.round((svc.now() - cur.started_at) / MIN)))} oldin`,
+          { inline_keyboard: [[{ text: "⏹ To'xtatish", callback_data: "tm:stop" }]] });
+      }
       case "/berganlarim":
         return say(chat, listText("📤 Siz bergan vazifalar", await svc.listTasks(user, { tab: "given" })), appButton);
     }
@@ -116,7 +124,16 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
       if (cb.message) await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: note }).catch(() => {});
       return;
     }
-    const m = /^t:(\d+):(accept|done|later|undo)$/.exec(cb.data ?? "");
+    if (cb.data === "tm:stop") {
+      const user = await svc.userByTelegram(cb.from.id);
+      if (!user) return answer("Bu tugma eskirgan");
+      const { stopped } = await svc.stopTimer(user);
+      const note = stopped ? `⏹ To'xtatildi: «${stopped.title}» — ${fmtMin(Math.max(1, stopped.minutes))}` : "Taymer allaqachon to'xtatilgan";
+      await answer(note.slice(0, 190));
+      if (cb.message) await tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: note }).catch(() => {});
+      return;
+    }
+    const m = /^t:(\d+):(accept|done|later|undo|timer)$/.exec(cb.data ?? "");
     const user = m && await svc.userByTelegram(cb.from.id);
     if (!m || !user) return answer("Bu tugma eskirgan");
     const id = Number(m[1]), action = m[2];
@@ -124,6 +141,13 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
       let t, note;
       if (action === "accept") { t = await svc.moveTask(user, id, "doing"); note = "👍 Qabul qilindi — Jarayonda"; }
       if (action === "done") { t = await svc.moveTask(user, id, "done"); note = "✅ Bajarildi"; }
+      if (action === "timer") {
+        t = await svc.startTimer(user, id);
+        note = `▶️ Taymer yoqildi. To'xtatish: /taymer`;
+        if (cb.message) await tg("sendMessage", { chat_id: cb.message.chat.id, text: `⏱ Taymer yoqildi: «${t.title}»`, reply_markup: { inline_keyboard: [[{ text: "⏹ To'xtatish", callback_data: "tm:stop" }]] } }).catch(() => {});
+        await answer(note);
+        return t;
+      }
       if (action === "later") { t = await svc.postponeTask(user, id); note = `⏰ Ko'chirildi: ${fmtDue(t, svc.now())}`; }
       if (action === "undo") {
         t = await svc.getTask(user, id);

@@ -151,6 +151,13 @@
   .ci.on span { text-decoration: line-through; color: var(--muted); }
   .ci input { width: 20px; height: 20px; accent-color: var(--low); }
   .prog { height: 6px; background: var(--surface2); border-radius: 99px; overflow: hidden; } .prog div { height: 100%; background: var(--low); }
+  .fl { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--surface2); margin-top: 8px; font-size: 14px; }
+  .fl .ic { font-size: 20px; } .fl .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .fl small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; } .fl button { color: var(--muted); padding: 4px; }
+  .fadd { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; padding: 11px; border-radius: 14px; border: 1.5px dashed var(--line); color: var(--accent); font-weight: 600; font-size: 14px; }
+  .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 300; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px; }
+  .lightbox img { max-width: 96vw; max-height: 80vh; border-radius: 8px; }
+  .lightbox button { color: #fff; background: rgba(255,255,255,.15); padding: 10px 18px; border-radius: 12px; font-size: 15px; }
   .cm { background: var(--surface2); border-radius: 14px; padding: 10px 12px; margin-top: 8px; font-size: 14px; }
   .cm b { font-size: 12.5px; } .cm small { color: var(--muted); margin-left: 6px; }
   .add-line { display: flex; gap: 8px; } .add-line .inp { padding: 10px 12px; }
@@ -267,7 +274,7 @@ const PCOL = { high: "var(--high)", mid: "var(--mid)", low: "var(--low)", none: 
 const ROLE = { admin: "Admin", manager: "Bo'lim rahbari", staff: "Xodim" };
 const REMIND = [["none", "🔕 Eslatmasiz"], ["ontime", "⏰ O'z vaqtida"], ["15m", "⏰ 15 daq oldin"], ["1h", "⏰ 1 soat oldin"], ["1d", "⏰ 1 kun oldin"]];
 const REPEAT = [["none", "Takrorlanmaydi"], ["daily", "🔁 Har kuni"], ["weekdays", "🔁 Ish kunlari"], ["weekly", "🔁 Har hafta"], ["monthly", "🔁 Har oy"]];
-const ACTION = { created: "yaratdi", updated: "o'zgartirdi", status: "holat", auto: "⚡ avtomatik", deleted: "o'chirdi", time: "vaqt" };
+const ACTION = { created: "yaratdi", updated: "o'zgartirdi", status: "holat", auto: "⚡ avtomatik", deleted: "o'chirdi", time: "vaqt", file: "fayl" };
 
 /* ---------- Holat ---------- */
 let TOKEN = null;
@@ -347,7 +354,7 @@ function gate(icon, title, text) {
 /* ---------- Yuklash ---------- */
 async function loadRefs() {
   const [me, users, boards, deps] = await Promise.all([api("GET", "/me"), api("GET", "/users"), api("GET", "/boards"), api("GET", "/departments")]);
-  S.me = me.user; S.counts = me.counts; S.botUsername = me.bot_username; S.users = users; S.boards = boards; S.departments = deps;
+  S.me = me.user; S.counts = me.counts; S.botUsername = me.bot_username; S.users = users; S.boards = boards; S.departments = deps; S.fileMax = me.file_max || 4 * 1024 * 1024;
 }
 let listSeq = 0;
 async function refresh() {
@@ -454,6 +461,7 @@ function cardHtml(t) {
           ${spentPill(t)}
           ${t.checklist_total ? `<span class="pill">☑ ${t.checklist_done}/${t.checklist_total}</span>` : ""}
           ${t.comment_count ? `<span class="pill">💬 ${t.comment_count}</span>` : ""}
+          ${t.file_count ? `<span class="pill">📎 ${t.file_count}</span>` : ""}
           ${t.repeat_rule !== "none" ? `<span class="pill">🔁</span>` : ""}
           ${t.tags.map(g => `<span class="pill">#${esc(g)}</span>`).join("")}
         </div>
@@ -616,6 +624,56 @@ function openNew(prefill = "") {
 }
 function saveViaMain() { $("#nSave") && $("#nSave").click(); }
 
+/* ---------- Fayllar ---------- */
+const fmtSize = b => b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`;
+const fileIcon = m => m.startsWith("image/") ? "🖼" : m === "application/pdf" ? "📕" : /sheet|excel|csv/.test(m) ? "📊" : /word|document/.test(m) ? "📝" : /presentation|powerpoint/.test(m) ? "📽" : m.startsWith("video/") ? "🎬" : m.startsWith("audio/") ? "🎵" : /zip|rar|7z|compressed/.test(m) ? "🗜" : "📄";
+const PREVIEW = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+async function uploadFile(taskId, f) {
+  if (f.size > S.fileMax) { hapticErr(); showToast(`«${f.name}» juda katta: ${fmtSize(S.fileMax)} gacha`, null, 4, true); return null; }
+  return act(async () => {
+    busy(1);
+    try {
+      const res = await fetch(`/api/tasks/${taskId}/files`, { method: "POST", body: f,
+        headers: { "content-type": "application/octet-stream", authorization: "Bearer " + TOKEN, "x-file-name": encodeURIComponent(f.name || "rasm.jpg"), "x-file-type": f.type || "application/octet-stream" } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Xatolik (${res.status})`);
+      return data;
+    } catch (e) { throw e instanceof TypeError ? new Error("Internet aloqasi yo'q. Qayta urinib ko'ring.") : e; }
+    finally { busy(-1); }
+  });
+}
+/** Rasm — ilova ichida ko'rsatiladi; boshqa fayllar — Telegram orqali yuklab olinadi */
+async function openFile(taskId, f) {
+  if (PREVIEW.has(f.mime)) {
+    busy(1);
+    try {
+      const res = await fetch(`/api/tasks/${taskId}/files/${f.id}`, { headers: { authorization: "Bearer " + TOKEN } });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Xatolik (${res.status})`);
+      const url = URL.createObjectURL(await res.blob());
+      const box = document.createElement("div");
+      box.className = "lightbox";
+      box.innerHTML = `<img alt="" /><div style="display:flex;gap:10px"><button data-dl>⬇ Yuklab olish</button><button data-x>✕ Yopish</button></div>`;
+      box.querySelector("img").src = url;
+      box.onclick = e => {
+        if (e.target.closest("[data-dl]")) { downloadFile(taskId, f); return; }
+        if (e.target === box || e.target.closest("[data-x]")) { box.remove(); URL.revokeObjectURL(url); }
+      };
+      document.body.append(box);
+    } catch (e) { hapticErr(); showToast(e instanceof TypeError ? "Internet aloqasi yo'q" : e.message, null, 4, true); }
+    finally { busy(-1); }
+    return;
+  }
+  downloadFile(taskId, f);
+}
+async function downloadFile(taskId, f) {
+  const r = await act(() => api("POST", `/tasks/${taskId}/files/${f.id}/link`));
+  if (!r) return;
+  if (TG && TG.isVersionAtLeast && TG.isVersionAtLeast("8.0") && TG.downloadFile) {
+    try { TG.downloadFile({ url: r.url, file_name: f.name }); return; } catch { /* eski ilova — brauzerda ochamiz */ }
+  }
+  if (TG && TG.openLink) TG.openLink(r.url); else window.open(r.url, "_blank");
+}
+
 /* ---------- Vazifa tafsilotlari ---------- */
 async function openTask(id, focusDate) {
   let t = await act(() => api("GET", `/tasks/${id}`));
@@ -681,6 +739,10 @@ async function openTask(id, focusDate) {
       <div class="add-line" style="margin-top:8px"><input class="inp" id="ciIn" placeholder="+ Qadam qo'shish"/><button id="ciAdd">＋</button></div>
       ${t.checklist.length ? `<div style="font-size:12px;color:var(--muted);margin-top:6px">⚡ Hamma qadam bajarilsa — vazifa o'zi "Tekshiruvda"ga o'tadi</div>` : ""}</div>
     </div>
+    <div><div class="lbl">Fayllar ${t.attachments.length ? `· ${t.attachments.length}` : ""}</div>
+      ${t.attachments.map(f => `<div class="fl" data-fo="${f.id}"><span class="ic">${fileIcon(f.mime)}</span><span class="nm">${esc(f.name)}<small>${fmtSize(f.size)} · ${esc(firstName({ full_name: f.user_name }))} · ${fmtWhen(f.created_at)}</small></span>${f.can_delete ? `<button data-fdel="${f.id}">✕</button>` : ""}</div>`).join("")}
+      <label class="fadd">📎 Fayl yoki rasm biriktirish<input type="file" id="fIn" multiple hidden /></label>
+      <div style="font-size:12px;color:var(--muted);margin-top:6px">${fmtSize(S.fileMax)} gacha. Botda vazifa xabariga javob qilib yuborsangiz ham biriktiriladi.</div></div>
     <div><div class="lbl">Izohlar</div>
       ${t.comments.map(c => `<div class="cm"><b>${esc(c.user_name)}</b><small>${fmtWhen(c.created_at)}</small><div>${esc(c.text)}</div></div>`).join("")}
       <div class="add-line" style="margin-top:8px"><input class="inp" id="cmIn" placeholder="Izoh yozing..."/><button id="cmAdd">➤</button></div></div>
@@ -742,6 +804,22 @@ async function openTask(id, focusDate) {
     $("#ciAdd").onclick = addCi; $("#ciIn").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addCi(); };
     const addCm = async () => { const v = $("#cmIn").value.trim(); if (!v) return; const r = await act(() => api("POST", `/tasks/${id}/comments`, { text: v })); if (r) { t = r; re(); } };
     $("#cmAdd").onclick = addCm; $("#cmIn").onkeydown = e => { if (e.key === "Enter" && !e.isComposing) addCm(); };
+    $("#fIn").onchange = async e => {
+      const fs = [...e.target.files]; e.target.value = "";
+      let r = null;
+      for (const f of fs) r = (await uploadFile(id, f)) || r;
+      if (r) { t = r; hapticOk(); showToast("📎 Fayl biriktirildi"); re(); }
+    };
+    document.querySelectorAll("[data-fo]").forEach(el => el.onclick = async e => {
+      const f = t.attachments.find(x => x.id === Number(el.dataset.fo));
+      if (e.target.closest("[data-fdel]")) {
+        if (!confirm(`«${f.name}» o'chirilsinmi?`)) return;
+        const r = await act(() => api("DELETE", `/tasks/${id}/files/${f.id}`), "Fayl o'chirildi");
+        if (r) { t = r; re(); }
+        return;
+      }
+      openFile(id, f);
+    });
   };
   openSheet(html(), bind);
   if (focusDate) setTimeout(() => $("#dateBox") && $("#dateBox").scrollIntoView({ behavior: "smooth", block: "center" }), 250);

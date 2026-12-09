@@ -4,6 +4,7 @@
 
 import { randomBytes } from "node:crypto";
 import { parseQuick } from "./parse.js";
+import { createStorage, MAX_FILE_BYTES } from "./storage.js";
 import { DAY, MIN, HOUR, atDay, startOfDay, localParts, fmtDue, fmtMin } from "./tz.js";
 
 export const STATUSES = ["new", "doing", "review", "done", "cancelled"];
@@ -15,6 +16,8 @@ export const REPEATS = ["none", "daily", "weekdays", "weekly", "monthly"];
 export const ROLES = ["admin", "manager", "staff"];
 /** Bir xodimda bir vaqtda shu holatda nechta vazifa bo'lishi mumkin */
 export const WIP_LIMITS = { doing: 3 };
+export const COLUMN_KINDS = ["new", "doing", "review", "done"]; // doska ustunlari bog'lanadigan holatlar
+const MAX_COLUMNS = 12;
 const ACTIVE = "t.status NOT IN ('done','cancelled')";
 const COLORS = ["#6366f1", "#ec4899", "#14b8a6", "#f59e0b", "#0ea5e9", "#8b5cf6", "#ef4444", "#22c55e"];
 const TIMING_KEYS = ["due_at", "start_at", "end_at", "all_day", "estimate_min", "reminder", "repeat_rule"];
@@ -31,7 +34,7 @@ const notFound = (msg = "Topilmadi") => new HttpError(404, msg);
  * @param notifier  { send(user, text, { task, kind }) } — Telegram'ga yuboradi (bo'lmasa — jim)
  * @param clock     joriy vaqtni qaytaruvchi funksiya (testlar uchun)
  */
-export function createService(db, notifier = null, clock = () => Date.now()) {
+export function createService(db, notifier = null, clock = () => Date.now(), storage = createStorage()) {
   const now = () => clock();
   const q = (sql, ...p) => db.all(sql, p);
   const one = (sql, ...p) => db.get(sql, p);
@@ -111,13 +114,116 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
   const userByTelegram = tgId => one("SELECT * FROM users WHERE telegram_id = ? AND active = 1", tgId);
 
   /* ---------------- Doskalar ---------------- */
-  const listBoards = () => q("SELECT * FROM boards ORDER BY id");
+  // Har bir doskada ustunlar bor; har biri tizim holatlaridan biriga (kind) bog'langan.
+  // Ustuni yo'q doskaga standart to'rttasi yaratiladi (bir vaqtda ikki so'rov kelsa, noyob indeks takrorni to'xtatadi).
+  async function ensureColumns() {
+    const empty = await q("SELECT id FROM boards b WHERE NOT EXISTS (SELECT 1 FROM board_columns c WHERE c.board_id = b.id)");
+    for (const b of empty) {
+      for (const [i, kind] of COLUMN_KINDS.entries()) {
+        await run("INSERT INTO board_columns (board_id, name, kind, position, is_default, created_at) VALUES (?,?,?,?,1,?) ON CONFLICT DO NOTHING",
+          b.id, STATUS_NAMES[kind], kind, i, now());
+      }
+    }
+  }
+  async function listBoards() {
+    await ensureColumns();
+    const [boards, cols] = await Promise.all([q("SELECT * FROM boards ORDER BY id"), q("SELECT * FROM board_columns ORDER BY board_id, position, id")]);
+    return boards.map(b => ({ ...b, columns: cols.filter(c => c.board_id === b.id).map(shapeColumn) }));
+  }
+  const shapeColumn = c => ({ id: c.id, board_id: c.board_id, name: c.name, kind: c.kind, color: c.color, position: c.position });
+  async function getBoard(id) {
+    const b = (await listBoards()).find(x => x.id === Number(id));
+    if (!b) throw notFound("Doska topilmadi");
+    return b;
+  }
   async function createBoard(actor, input) {
     if (actor.role === "staff") throw forbidden("Doska yaratish rahbar yoki admin uchun");
     const name = str(input.name, "Doska nomi", 2, 80);
     const dep = actor.role === "admin" ? (input.department_id ?? null) : actor.department_id;
     const id = await insert("INSERT INTO boards (name, department_id, color, created_at) VALUES (?,?,?,?)", name, dep, input.color ?? null, now());
-    return one("SELECT * FROM boards WHERE id = ?", id);
+    return getBoard(id);
+  }
+
+  /* ---------------- Doska ustunlari ---------------- */
+  // Ustunlarni admin yoki doska bo'limining rahbari boshqaradi
+  async function boardForEdit(actor, boardId) {
+    const b = await getBoard(boardId);
+    const ok = actor.role === "admin" || (actor.role === "manager" && actor.department_id != null && b.department_id === actor.department_id);
+    if (!ok) throw forbidden("Ustunlarni faqat admin yoki shu bo'lim rahbari o'zgartira oladi");
+    return b;
+  }
+  const columnOf = (b, colId) => {
+    const c = b.columns.find(x => x.id === Number(colId));
+    if (!c) throw notFound("Ustun topilmadi");
+    return c;
+  };
+  const colColor = v => (v == null || v === "" ? null : /^#[0-9a-f]{6}$/i.test(String(v)) ? String(v) : (() => { throw bad("Rang #rrggbb ko'rinishida bo'lsin"); })());
+
+  async function createColumn(actor, boardId, input = {}) {
+    const b = await boardForEdit(actor, boardId);
+    if (b.columns.length >= MAX_COLUMNS) throw bad(`Bir doskada ko'pi bilan ${MAX_COLUMNS} ta ustun bo'ladi`);
+    const kind = input.kind ?? "doing";
+    if (!COLUMN_KINDS.includes(kind)) throw bad("Ustun turi noto'g'ri");
+    const name = str(input.name, "Ustun nomi", 1, 40);
+    // Yangi ustun shu turdagi oxirgi ustundan keyin turadi
+    const after = b.columns.filter(c => c.kind === kind).at(-1) ?? b.columns.at(-1);
+    const pos = after ? after.position + 1 : 0;
+    await db.transaction(async () => {
+      await run("UPDATE board_columns SET position = position + 1 WHERE board_id = ? AND position >= ?", b.id, pos);
+      await insert("INSERT INTO board_columns (board_id, name, kind, color, position, created_at) VALUES (?,?,?,?,?,?)", b.id, name, kind, colColor(input.color), pos, now());
+    });
+    return getBoard(b.id);
+  }
+
+  async function updateColumn(actor, boardId, colId, patch = {}) {
+    const b = await boardForEdit(actor, boardId);
+    const c = columnOf(b, colId);
+    const f = {};
+    if (patch.name !== undefined) f.name = str(patch.name, "Ustun nomi", 1, 40);
+    if (patch.color !== undefined) f.color = colColor(patch.color);
+    if (patch.kind !== undefined && patch.kind !== c.kind) {
+      if (!COLUMN_KINDS.includes(patch.kind)) throw bad("Ustun turi noto'g'ri");
+      if (b.columns.filter(x => x.kind === c.kind).length < 2) throw bad(`"${STATUS_NAMES[c.kind]}" turidagi yagona ustun — turini o'zgartirib bo'lmaydi`);
+      if (await count("SELECT COUNT(*) AS n FROM tasks WHERE column_id = ? AND deleted_at IS NULL", c.id)) throw bad("Ustunda vazifalar bor — turini o'zgartirishdan oldin ularni boshqa ustunga o'tkazing");
+      f.kind = patch.kind; f.is_default = 0;
+    }
+    if (Object.keys(f).length) await setFields("board_columns", c.id, f);
+    return getBoard(b.id);
+  }
+
+  async function deleteColumn(actor, boardId, colId) {
+    const b = await boardForEdit(actor, boardId);
+    const c = columnOf(b, colId);
+    if (b.columns.filter(x => x.kind === c.kind).length < 2) throw bad(`"${STATUS_NAMES[c.kind]}" turidagi yagona ustunni o'chirib bo'lmaydi`);
+    await db.transaction(async () => {
+      // Vazifalari shu turdagi birinchi ustunga tushadi
+      await run("UPDATE tasks SET column_id = NULL WHERE column_id = ?", c.id);
+      await run("DELETE FROM board_columns WHERE id = ?", c.id);
+    });
+    return getBoard(b.id);
+  }
+
+  async function reorderColumns(actor, boardId, ids) {
+    const b = await boardForEdit(actor, boardId);
+    const order = Array.isArray(ids) ? ids.map(Number) : [];
+    const known = new Set(b.columns.map(c => c.id));
+    if (order.length !== known.size || new Set(order).size !== order.length || !order.every(id => known.has(id))) throw bad("Ustunlar ro'yxati to'liq emas");
+    await db.transaction(async () => {
+      for (const [i, id] of order.entries()) await run("UPDATE board_columns SET position = ? WHERE id = ?", i, id);
+    });
+    return getBoard(b.id);
+  }
+
+  /** Vazifani doskadagi ustunga o'tkazish; ustun turi boshqacha bo'lsa, holat ham o'zgaradi */
+  async function moveToColumn(actor, id, colId) {
+    const t = await loadTask(actor, id, "edit");
+    const c = columnOf(await getBoard(t.board_id), colId);
+    let res = null;
+    if (c.kind !== t.status) res = await moveTask(actor, id, c.kind);
+    await run("UPDATE tasks SET column_id = ? WHERE id = ?", c.id, id);
+    const fresh = await getTask(actor, id);
+    if (res?.next_task_id) fresh.next_task_id = res.next_task_id;
+    return fresh;
   }
   const listDepartments = () => q("SELECT * FROM departments ORDER BY id");
   const defaultBoard = async actor =>
@@ -180,6 +286,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
       (SELECT COUNT(*) FROM checklist_items c WHERE c.task_id = t.id) AS checklist_total,
       (SELECT COUNT(*) FROM checklist_items c WHERE c.task_id = t.id AND c.done = 1) AS checklist_done,
       (SELECT COUNT(*) FROM comments m WHERE m.task_id = t.id) AS comment_count,
+      (SELECT COUNT(*) FROM attachments f WHERE f.task_id = t.id) AS file_count,
       (SELECT group_concat(tag, ',') FROM task_tags g WHERE g.task_id = t.id) AS tag_list
     FROM tasks t JOIN boards b ON b.id = t.board_id`;
 
@@ -249,6 +356,9 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
                                FROM time_entries e JOIN users u ON u.id = e.user_id WHERE e.task_id = ? ORDER BY e.started_at DESC LIMIT 30`, id))
       .map(e => ({ ...e, manual: !!e.manual, minutes: Math.floor(((e.ended_at ?? now()) - e.started_at) / MIN) }));
     t.my_timer = t.time_entries.find(e => e.user_id === actor.id && e.ended_at == null)?.started_at ?? null;
+    t.attachments = (await q(`SELECT f.id, f.name, f.mime, f.size, f.user_id, u.full_name AS user_name, f.created_at
+                              FROM attachments f JOIN users u ON u.id = f.user_id WHERE f.task_id = ? ORDER BY f.id`, id))
+      .map(f => ({ ...f, can_delete: f.user_id === actor.id || t.permissions.manage }));
     return t;
   }
 
@@ -341,7 +451,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     }
     if (patch.board_id !== undefined && patch.board_id !== t.board_id) {
       if (!(await one("SELECT id FROM boards WHERE id = ?", patch.board_id))) throw bad("Doska topilmadi");
-      f.board_id = patch.board_id; changes.push("doska");
+      f.board_id = patch.board_id; f.column_id = null; changes.push("doska");
     }
     let newAssignee = null;
     if (patch.assignee_id !== undefined && patch.assignee_id !== t.assignee_id) {
@@ -376,7 +486,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     }
     const ts = now();
     const next = await db.transaction(async () => {
-      await run("UPDATE tasks SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?", status, status === "done" ? ts : null, ts, id);
+      await run("UPDATE tasks SET status = ?, column_id = NULL, completed_at = ?, updated_at = ? WHERE id = ?", status, status === "done" ? ts : null, ts, id);
       if (["done", "cancelled"].includes(status)) await stopTaskTimers(id);
       await log(id, system ? null : actor.id, "status", `${STATUS_NAMES[t.status]} → ${STATUS_NAMES[status]}${system ? " (avtomatik)" : ""}`);
       if (t.status === "done" && t.repeat_rule !== "none") await unspawnRepeat(t);
@@ -466,6 +576,65 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     for (const uid of new Set([t.assignee_id, t.creator_id])) {
       if (uid !== actor.id) await notify(uid, t, "comment", `💬 ${actor.full_name} izoh qoldirdi («${t.title}»):\n${body.slice(0, 300)}`);
     }
+    return getTask(actor, taskId);
+  }
+
+  /* ---------------- Biriktirilgan fayllar ---------------- */
+  const MAX_FILES_PER_TASK = 20;
+  const cleanFileName = v => {
+    const n = String(v ?? "").replace(/[\\/\u0000-\u001f\u007f"<>|:*?]+/g, " ").replace(/\s+/g, " ").trim().slice(-120);
+    return n && !/^\.+$/.test(n) ? n : "fayl";
+  };
+  const cleanMime = v => (/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(String(v ?? "")) ? String(v).toLowerCase() : "application/octet-stream");
+
+  /** Faylni vazifaga biriktirish: vazifani ko'ra oladigan har bir xodim (izoh kabi) */
+  async function addAttachment(actor, taskId, { name, mime, data }) {
+    const t = await loadTask(actor, taskId);
+    const buf = Buffer.isBuffer(data) ? data : Buffer.from(data ?? []);
+    if (!buf.length) throw bad("Fayl bo'sh");
+    if (buf.length > MAX_FILE_BYTES) throw new HttpError(413, `Fayl hajmi ${Math.round(MAX_FILE_BYTES / 1024 / 1024)} MB dan oshmasin`);
+    if (await count("SELECT COUNT(*) AS n FROM attachments WHERE task_id = ?", taskId) >= MAX_FILES_PER_TASK) throw bad(`Bitta vazifaga ko'pi bilan ${MAX_FILES_PER_TASK} ta fayl`);
+    const fileName = cleanFileName(name), type = cleanMime(mime);
+    const ext = (fileName.match(/\.[a-z0-9]{1,8}$/i)?.[0] ?? "").toLowerCase();
+    const saved = await storage.put(`${taskId}/${randomBytes(8).toString("hex")}${ext}`, buf, type);
+    try {
+      await insert("INSERT INTO attachments (task_id, user_id, name, mime, size, storage, blob_url, data, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+        taskId, actor.id, fileName, type, buf.length, saved.storage, saved.blob_url, saved.data, now());
+    } catch (e) {
+      await storage.remove(saved);
+      throw e;
+    }
+    await log(taskId, actor.id, "file", `📎 ${fileName}`);
+    for (const uid of new Set([t.assignee_id, t.creator_id])) {
+      if (uid !== actor.id) await notify(uid, t, "file", `📎 ${actor.full_name} fayl biriktirdi («${t.title}»): ${fileName}`);
+    }
+    return getTask(actor, taskId);
+  }
+
+  /** Faylni yuklab olish uchun: { id, name, mime, size, data: Buffer }. withData=false — faqat ruxsatni tekshirish */
+  async function readAttachment(actor, taskId, fileId, { withData = true } = {}) {
+    await loadTask(actor, taskId);
+    const f = await one("SELECT id FROM attachments WHERE id = ? AND task_id = ?", fileId, taskId);
+    if (!f) throw notFound("Fayl topilmadi");
+    return withData ? readAttachmentById(fileId) : { id: fileId };
+  }
+  /** Imzolangan havola orqali (ruxsat havola berilganda tekshirilgan) */
+  async function readAttachmentById(fileId) {
+    const f = await one("SELECT f.* FROM attachments f JOIN tasks t ON t.id = f.task_id AND t.deleted_at IS NULL WHERE f.id = ?", fileId);
+    if (!f) throw notFound("Fayl topilmadi");
+    const data = await storage.read(f);
+    if (!data) throw notFound("Fayl saqlangan joydan topilmadi");
+    return { id: f.id, name: f.name, mime: f.mime, size: f.size, data };
+  }
+
+  async function deleteAttachment(actor, taskId, fileId) {
+    const t = await loadTask(actor, taskId);
+    const f = await one("SELECT id, user_id, name, storage, blob_url FROM attachments WHERE id = ? AND task_id = ?", fileId, taskId);
+    if (!f) throw notFound("Fayl topilmadi");
+    if (f.user_id !== actor.id && !(await canManage(actor, t))) throw forbidden("Faylni faqat yuklagan xodim yoki vazifani bergan xodim o'chira oladi");
+    await run("DELETE FROM attachments WHERE id = ?", fileId);
+    await storage.remove(f);
+    await log(taskId, actor.id, "file", `📎 o'chirildi: ${f.name}`);
     return getTask(actor, taskId);
   }
 
@@ -781,7 +950,7 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
       const erpId = src.erp_id;
       await run("UPDATE users SET erp_id = NULL, active = 0 WHERE id = ?", src.id);
       await run("UPDATE users SET erp_id = ?, active = 1 WHERE id = ?", erpId, target.id);
-      for (const [table, col] of [["tasks", "assignee_id"], ["tasks", "creator_id"], ["comments", "user_id"], ["activity_log", "user_id"], ["notifications", "user_id"]])
+      for (const [table, col] of [["tasks", "assignee_id"], ["tasks", "creator_id"], ["comments", "user_id"], ["activity_log", "user_id"], ["notifications", "user_id"], ["attachments", "user_id"]])
         await run(`UPDATE ${table} SET ${col} = ? WHERE ${col} = ?`, target.id, src.id);
       // Taymer: bir xodimda bitta yoqiq taymer qoidasi buzilmasin
       await run("UPDATE time_entries SET ended_at = ? WHERE user_id = ? AND ended_at IS NULL", now(), src.id);
@@ -825,9 +994,11 @@ export function createService(db, notifier = null, clock = () => Date.now()) {
     getUser, publicUser, listUsers, createUser, updateUser, resetInvite, linkTelegram, userByTelegram,
     // boards
     listBoards, createBoard, listDepartments,
+    createColumn, updateColumn, deleteColumn, reorderColumns, moveToColumn,
     // tasks
     listTasks, counts, getTask, createTask, previewTask, updateTask, moveTask, postponeTask, deleteTask,
     addChecklist, updateChecklist, deleteChecklist, addComment,
+    addAttachment, readAttachment, readAttachmentById, deleteAttachment, storageKind: storage.kind,
     // time tracking
     currentTimer, startTimer, stopTimer, addTime, deleteTime, runStaleTimers,
     // notifications

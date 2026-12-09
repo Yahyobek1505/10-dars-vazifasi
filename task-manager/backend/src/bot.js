@@ -1,7 +1,9 @@
 // Telegram bot: buyruqlar, oddiy matndan vazifa yaratish va tugmalar (callback).
 // Ikki rejimda ishlaydi: webhook (Vercel) yoki long polling (kompyuterda).
 import { STATUS_NAMES, PRIORITY_NAMES, HttpError } from "./service.js";
-import { fmtDue, fmtMin, MIN } from "./tz.js";
+import { fmtDue, fmtMin, MIN, localParts } from "./tz.js";
+import { taskIdOfMessage } from "./telegram.js";
+import { MAX_FILE_BYTES } from "./storage.js";
 
 const HELP = `🤖 IT-Line Vazifalar boti
 
@@ -14,7 +16,9 @@ ertaga 15:00 dars jadvalini tayyorlash @Aziz !dolzarb #o'quv ~2s
 /kechikkan — muddati o'tganlar
 /berganlarim — men bergan vazifalar
 /taymer — yoqiq taymer (to'xtatish)
-/yordam — shu yo'riqnoma`;
+/yordam — shu yo'riqnoma
+
+📎 Vazifa xabariga javob (Reply) qilib rasm yoki fayl yuborsangiz — vazifaga biriktiriladi, matn yozsangiz — izoh bo'ladi.`;
 
 export const BOT_COMMANDS = [
   { command: "bugun", description: "Bugungi vazifalarim" },
@@ -74,6 +78,32 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
     const user = await svc.userByTelegram(msg.from.id);
     if (!user) return say(chat, "Avval tizimga ulaning: admin bergan taklif havolasini oching (/start <kod>).");
 
+    // Vazifa xabariga javob: fayl — biriktiriladi, matn — izoh
+    const replyTask = taskIdOfMessage(msg.reply_to_message);
+    const media = mediaOf(msg);
+    if (media) {
+      if (!replyTask) return say(chat, "📎 Faylni vazifaga biriktirish uchun vazifa xabariga javob (Reply) qilib yuboring.");
+      if (media.size > MAX_FILE_BYTES) return say(chat, `⚠️ Fayl hajmi ${Math.round(MAX_FILE_BYTES / 1024 / 1024)} MB dan oshmasin.`);
+      try {
+        const t = await svc.addAttachment(user, replyTask, { name: media.name, mime: media.mime, data: await tg.download(media.file_id) });
+        const caption = (msg.caption ?? "").trim();
+        if (caption) await svc.addComment(user, replyTask, caption);
+        return say(chat, `📎 «${t.title}» vazifasiga biriktirildi: ${t.attachments.at(-1)?.name ?? media.name}`);
+      } catch (e) {
+        if (e instanceof HttpError) return say(chat, `⚠️ ${e.message}`);
+        throw e;
+      }
+    }
+    if (replyTask && text && !text.startsWith("/")) {
+      try {
+        const t = await svc.addComment(user, replyTask, text);
+        return say(chat, `💬 «${t.title}» vazifasiga izoh qo'shildi.`);
+      } catch (e) {
+        if (e instanceof HttpError) return say(chat, `⚠️ ${e.message}`);
+        throw e;
+      }
+    }
+
     switch (cmd) {
       case "/yordam": case "/help":
         return say(chat, HELP, appButton);
@@ -111,6 +141,19 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
       if (e instanceof HttpError) return say(chat, `⚠️ ${e.message}`);
       throw e;
     }
+  }
+
+  /** Xabardagi fayl: hujjat, rasm (eng kattasi), video, ovozli xabar yoki audio */
+  function mediaOf(msg) {
+    if (!(msg.document || msg.photo?.length || msg.video || msg.voice || msg.audio)) return null;
+    const p = localParts((msg.date ?? 0) * 1000 || svc.now()), z = n => String(n).padStart(2, "0");
+    const stamp = `${p.y}${z(p.mo + 1)}${z(p.d)}_${z(p.h)}${z(p.mi)}`;
+    if (msg.document) return { file_id: msg.document.file_id, size: msg.document.file_size ?? 0, name: msg.document.file_name || `fayl_${stamp}`, mime: msg.document.mime_type };
+    if (msg.photo?.length) { const p = msg.photo.at(-1); return { file_id: p.file_id, size: p.file_size ?? 0, name: `rasm_${stamp}.jpg`, mime: "image/jpeg" }; }
+    if (msg.video) return { file_id: msg.video.file_id, size: msg.video.file_size ?? 0, name: msg.video.file_name || `video_${stamp}.mp4`, mime: msg.video.mime_type || "video/mp4" };
+    if (msg.voice) return { file_id: msg.voice.file_id, size: msg.voice.file_size ?? 0, name: `ovozli_xabar_${stamp}.ogg`, mime: msg.voice.mime_type || "audio/ogg" };
+    if (msg.audio) return { file_id: msg.audio.file_id, size: msg.audio.file_size ?? 0, name: msg.audio.file_name || `audio_${stamp}.mp3`, mime: msg.audio.mime_type || "audio/mpeg" };
+    return null;
   }
 
   async function onCallback(cb) {

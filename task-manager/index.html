@@ -173,6 +173,13 @@
   .board { display: grid; grid-template-columns: repeat(4, minmax(260px, 1fr)); gap: 16px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
   .col { background: var(--track); border-radius: var(--radius); padding: 10px; min-height: 320px; display: flex; flex-direction: column; gap: 10px; transition: background .12s, outline-color .12s; outline: 2px dashed transparent; outline-offset: -4px; }
   .col.over { outline-color: var(--gold); background: var(--gold-softer); }
+  .board-tools { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+  .cols-edit { display: flex; flex-direction: column; gap: 8px; }
+  .col-row { display: flex; gap: 6px; align-items: center; }
+  .modal .col-row input[data-cname], .modal #ncName { flex: 1; min-width: 0; }
+  .modal .col-row select { width: 130px; flex: none; }
+  .modal .col-row input[type=color] { width: 42px; padding: 4px; flex: none; }
+  .modal .col-row .btn { flex: none; }
   .col.wip-full .col-head .wip { color: var(--high); font-weight: 700; }
   .col-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 4px; font-weight: 700; font-size: 15px; }
   .col-head > span { display: inline-flex; align-items: center; gap: 8px; }
@@ -376,7 +383,7 @@
   .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .modal-bg { position: fixed; inset: 0; background: rgba(20,18,16,.45); display: none; place-items: center; z-index: 60; padding: 16px; }
   .modal-bg.show { display: grid; }
-  .modal { background: var(--panel); border-radius: 18px; padding: 24px; width: min(480px, 100%); display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow-lg); max-height: 90vh; overflow-y: auto; }
+  .modal { background: var(--panel); border-radius: 18px; padding: 24px; width: min(560px, 100%); display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow-lg); max-height: 90vh; overflow-y: auto; }
   .modal h3 { margin: 0 0 4px; font-size: 20px; }
   .modal input, .modal select { border: 1px solid var(--line-strong); background: var(--panel); border-radius: 10px; height: 42px; padding: 0 12px; width: 100%; outline: none; }
   .modal label { font-size: 13.5px; color: var(--muted); font-weight: 500; margin-bottom: -6px; }
@@ -856,17 +863,74 @@ function cardHtml(t) {
     </div>
   </div>`;
 }
+// Bitta doska tanlansa — uning moslashtirilgan ustunlari; «Barcha vazifalar»da — holatlar bo'yicha
+function boardColumns() {
+  const b = ui.board !== "all" && S.boards.find(x => x.id === ui.board);
+  if (!b || !(b.columns || []).length) return COLUMNS.map(c => ({ ...c, kind: c.id, key: c.id }));
+  return b.columns.map(c => ({ id: c.id, key: "c" + c.id, kind: c.kind, name: c.name, color: c.color, wip: (COLUMNS.find(x => x.id === c.kind) || {}).wip, custom: true }));
+}
+function columnOfTask(t, cols) {
+  if (!cols[0] || !cols[0].custom) return t.status;
+  const c = cols.find(x => x.id === t.column_id && x.kind === t.status) || cols.find(x => x.kind === t.status);
+  return c ? c.key : null;
+}
+const canEditColumns = b => b && (S.me.role === "admin" || (S.me.role === "manager" && S.me.department_id != null && b.department_id === S.me.department_id));
 function renderBoard() {
   const tasks = S.tasks;
   if (!tasks.length && $("#search").value.trim()) { $("#view").innerHTML = emptyBig(); return; }
-  $("#view").innerHTML = `<div class="board">${COLUMNS.map(c => {
-    const items = tasks.filter(t => t.status === c.id);
-    return `<div class="col" data-col="${c.id}">
-      <div class="col-head"><span><i class="sdot" style="background:${STATUS_COLOR[c.id]}"></i>${c.name} <span class="count">${items.length}</span></span>${c.wip ? `<span class="wip">limit: ${c.wip} / xodim</span>` : c.id === "done" && ui.tab === "active" ? `<span class="wip">oxirgilari</span>` : ""}</div>
+  const cols = boardColumns();
+  const board = ui.board !== "all" && S.boards.find(x => x.id === ui.board);
+  const tools = canEditColumns(board) ? `<div class="board-tools"><button class="btn sm" id="colSettings">⚙ Ustunlar</button></div>` : "";
+  $("#view").innerHTML = tools + `<div class="board" style="grid-template-columns:repeat(${cols.length}, minmax(260px, 1fr))">${cols.map(c => {
+    const items = tasks.filter(t => columnOfTask(t, cols) === c.key);
+    return `<div class="col" data-col="${c.key}">
+      <div class="col-head"><span><i class="sdot" style="background:${c.color ? esc(c.color) : STATUS_COLOR[c.kind]}"></i>${esc(c.name)} <span class="count">${items.length}</span></span>${c.wip ? `<span class="wip">limit: ${c.wip} / xodim</span>` : c.kind === "done" && ui.tab === "active" ? `<span class="wip">oxirgilari</span>` : ""}</div>
       ${items.map(cardHtml).join("") || `<div class="empty">Kartani shu yerga tashlang</div>`}
     </div>`;
   }).join("")}</div>`;
-  bindDrag();
+  if ($("#colSettings")) $("#colSettings").onclick = () => openColumns(board.id);
+  bindDrag(cols);
+}
+
+/* ---------- Ustunlarni sozlash ---------- */
+const KIND_OPTS = COLUMNS.map(c => [c.id, c.name]);
+function openColumns(boardId) {
+  const b = S.boards.find(x => x.id === boardId);
+  if (!b) return;
+  const save = async (fn, ok) => {
+    const r = await act(fn, ok);
+    if (r) { S.boards = S.boards.map(x => x.id === r.id ? r : x); openColumns(boardId); render(); }
+  };
+  const cols = b.columns;
+  openModal(`<h3>⚙ «${esc(b.name)}» ustunlari</h3>
+    <p class="count" style="margin:0">Har bir ustun tizim holatlaridan biriga bog'langan: kartani ustunga o'tkazganda vazifa holati ham shunga o'zgaradi (bildirishnomalar, limitlar va hisobotlar holat bo'yicha ishlaydi).</p>
+    <div class="cols-edit">${cols.map((c, i) => `<div class="col-row" data-cid="${c.id}">
+      <input type="color" value="${esc(c.color || "#9a9590")}" data-ccolor title="Rang" />
+      <input value="${esc(c.name)}" maxlength="40" data-cname aria-label="Ustun nomi" />
+      <select data-ckind aria-label="Holat">${KIND_OPTS.map(([k, n]) => `<option value="${k}" ${k === c.kind ? "selected" : ""}>${n}</option>`).join("")}</select>
+      <button class="btn sm" data-cup ${i === 0 ? "disabled" : ""} title="Chapga">←</button>
+      <button class="btn sm" data-cdown ${i === cols.length - 1 ? "disabled" : ""} title="O'ngga">→</button>
+      <button class="btn sm" data-cdel title="O'chirish">✕</button>
+    </div>`).join("")}</div>
+    <label>Yangi ustun</label>
+    <div class="col-row"><input id="ncName" maxlength="40" placeholder="Masalan: Kutilmoqda" /><select id="ncKind">${KIND_OPTS.map(([k, n]) => `<option value="${k}" ${k === "doing" ? "selected" : ""}>${n}</option>`).join("")}</select><button class="btn primary sm" id="ncAdd">Qo'shish</button></div>
+    <div style="display:flex;justify-content:flex-end"><button class="btn" id="cDone">Tayyor</button></div>`, () => {
+    $("#cDone").onclick = closeModal;
+    const add = () => { const name = $("#ncName").value.trim(); if (name) save(() => api("POST", `/boards/${b.id}/columns`, { name, kind: $("#ncKind").value }), "Ustun qo'shildi"); };
+    $("#ncAdd").onclick = add;
+    $("#ncName").onkeydown = e => { if (e.key === "Enter") add(); };
+    document.querySelectorAll(".col-row[data-cid]").forEach(row => {
+      const cid = Number(row.dataset.cid), c = cols.find(x => x.id === cid);
+      const patch = body => save(() => api("PATCH", `/boards/${b.id}/columns/${cid}`, body));
+      row.querySelector("[data-cname]").onchange = e => { const v = e.target.value.trim(); if (v && v !== c.name) patch({ name: v }); };
+      row.querySelector("[data-ccolor]").onchange = e => patch({ color: e.target.value });
+      row.querySelector("[data-ckind]").onchange = e => patch({ kind: e.target.value });
+      const shift = d => { const ids = cols.map(x => x.id), i = ids.indexOf(cid); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; save(() => api("PUT", `/boards/${b.id}/columns/order`, { ids })); };
+      row.querySelector("[data-cup]").onclick = () => shift(-1);
+      row.querySelector("[data-cdown]").onclick = () => shift(1);
+      row.querySelector("[data-cdel]").onclick = () => { if (confirm(`«${c.name}» ustuni o'chirilsinmi? Undagi vazifalar shu holatdagi birinchi ustunga o'tadi.`)) save(() => api("DELETE", `/boards/${b.id}/columns/${cid}`), "Ustun o'chirildi"); };
+    });
+  });
 }
 function emptyBig() {
   const q = $("#search").value.trim();
@@ -909,17 +973,17 @@ function renderMatrix() {
 }
 
 /* ---------- Holatni o'zgartirish ---------- */
-async function move(id, status, { undo = true } = {}) {
+async function move(id, status, { undo = true, column = null } = {}) {
   const t = S.tasks.find(x => x.id === id);
   const was = t && t.status;
-  const r = await act(() => api("POST", `/tasks/${id}/move`, { status }));
+  const r = await act(() => api("POST", `/tasks/${id}/move`, column ? { column_id: column } : { status }));
   if (!r) return null;
   if (status === "done" && undo) toast(`✓ "${r.title}" bajarildi.${r.creator_id !== S.me.id ? " ⚡ Bergan xodimga Telegram xabari yuborildi." : ""}${r.next_task_id ? " 🔁 Keyingisi yaratildi." : ""}`, "ok",
     { label: "Bekor qilish", fn: async () => { await act(() => api("POST", `/tasks/${id}/move`, { status: was || "new" })); refresh(); } });
   refresh();
   return r;
 }
-function bindDrag() {
+function bindDrag(cols = []) {
   document.querySelectorAll(".card").forEach(el => {
     el.addEventListener("dragstart", e => { e.dataTransfer.setData("text/plain", el.dataset.id); el.classList.add("dragging"); });
     el.addEventListener("dragend", () => el.classList.remove("dragging"));
@@ -931,7 +995,9 @@ function bindDrag() {
       e.preventDefault(); col.classList.remove("over");
       const id = Number(e.dataTransfer.getData("text/plain"));
       const t = S.tasks.find(x => x.id === id);
-      if (t && t.status !== col.dataset.col) move(id, col.dataset.col);
+      const c = cols.find(x => x.key === col.dataset.col);
+      if (!t || !c || columnOfTask(t, cols) === c.key) return;
+      if (c.custom) move(id, c.kind, { column: c.id }); else move(id, c.kind);
     });
   });
 }

@@ -11,7 +11,7 @@ npm install
 cp .env.example .env        # SESSION_SECRET'ni o'zgartiring, BOT_TOKEN'ni qo'ying
 npm run seed                # namunaviy xodimlar, doskalar, vazifalar + taklif kodlari
 npm start                   # http://localhost:3000/api/health
-npm test                    # 43 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
+npm test                    # 44 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
 ```
 
 `STATIC_DIR=..` bersangiz, server sahifalarni ham beradi:
@@ -92,13 +92,14 @@ Barcha so'rovlar (kirishdan tashqari) `Authorization: Bearer <token>` talab qila
 | POST | `/api/auth/dev` | `{ user_id }` — faqat `ALLOW_DEV_LOGIN=1` bo'lsa (lokal sinov) |
 | GET | `/api/me` | Joriy xodim va yorliqlar soni |
 | GET/POST | `/api/users`, PATCH `/api/users/:id` | Xodimlar (qo'shish/o'zgartirish — admin) |
-| GET | `/api/departments`, `/api/boards`; POST `/api/boards` | Bo'limlar va doskalar |
+| GET | `/api/departments`, `/api/boards`; POST `/api/boards` | Bo'limlar va doskalar (har bir doska `columns` bilan) |
+| POST/PATCH/DELETE | `/api/boards/:id/columns[/:colId]`; PUT `/api/boards/:id/columns/order` `{ids}` | Doska ustunlari: nom, rang, holat turi (new/doing/review/done), tartib. Admin yoki shu bo'lim rahbari. Har bir turda kamida bitta ustun qoladi |
 | GET | `/api/tasks?tab=&board=&priority=&assignee=&status=&tag=&q=&sort=` | `tab`: active · mine · given · today · late · review · done · all; `sort`: due · priority · created |
 | GET | `/api/tasks/counts` | Faol / Mening / Bugun / Kechikkan / Tekshiruvda / o'qilmagan xabarlar |
 | POST | `/api/tasks/parse` | `{ text }` — tez yozuvdan nima tanilganini ko'rsatadi (saqlamaydi) |
 | POST | `/api/tasks` | `{ text }` (tez yozuv) yoki `{ title, description, priority, assignee_id, board_id, due_at \| start_at+end_at, all_day, estimate_min, reminder, repeat_rule, tags, checklist }` |
 | GET/PATCH/DELETE | `/api/tasks/:id` | Vazifa (checklist, izohlar, tarix bilan) |
-| POST | `/api/tasks/:id/move` | `{ status }`: new · doing · review · done · cancelled |
+| POST | `/api/tasks/:id/move` | `{ status }`: new · doing · review · done · cancelled; yoki `{ column_id }` — doska ustuniga (turi boshqacha bo'lsa, holat ham o'zgaradi) |
 | POST | `/api/tasks/:id/postpone` | Ertaga shu vaqtga ko'chirish |
 | POST/PATCH/DELETE | `/api/tasks/:id/checklist[/:itemId]` | Checklist qadamlari |
 | POST | `/api/tasks/:id/comments` | Izoh |

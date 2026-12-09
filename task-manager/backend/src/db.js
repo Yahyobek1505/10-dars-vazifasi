@@ -135,6 +135,18 @@ CREATE TABLE IF NOT EXISTS attachments (
   created_at ${INT} NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_attach_task ON attachments(task_id);
+CREATE TABLE IF NOT EXISTS board_columns (
+  id ${ID},
+  board_id ${INT} NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('new','doing','review','done')),
+  color TEXT,
+  position ${INT} NOT NULL DEFAULT 0,
+  is_default ${INT} NOT NULL DEFAULT 0,
+  created_at ${INT} NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_bcol_board ON board_columns(board_id, position);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bcol_default ON board_columns(board_id, kind) WHERE is_default = 1;
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 `;
 }
@@ -142,6 +154,7 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 // Mavjud bazalarga keyin qo'shilgan ustunlar (CREATE TABLE IF NOT EXISTS ularni qo'shmaydi)
 const COLUMNS = [
   ["users", "erp_id", "INT"], // ITLINE platformasidagi foydalanuvchi ID'si (integratsiya)
+  ["tasks", "column_id", "INT"], // doskadagi moslashtirilgan ustun (NULL — shu holatdagi birinchi ustun)
 ];
 const AFTER = `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_erp ON users (erp_id);`;
 

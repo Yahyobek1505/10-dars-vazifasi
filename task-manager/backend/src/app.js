@@ -219,6 +219,10 @@ export function createApp({
   api.get("/departments", send(() => svc.listDepartments()));
   api.get("/boards", send(() => svc.listBoards()));
   api.post("/boards", send(req => svc.createBoard(req.user, req.body ?? {}), 201));
+  api.post("/boards/:id/columns", send(req => svc.createColumn(req.user, id(req.params.id), req.body ?? {}), 201));
+  api.put("/boards/:id/columns/order", send(req => svc.reorderColumns(req.user, id(req.params.id), req.body?.ids)));
+  api.patch("/boards/:id/columns/:colId", send(req => svc.updateColumn(req.user, id(req.params.id), id(req.params.colId), req.body ?? {})));
+  api.delete("/boards/:id/columns/:colId", send(req => svc.deleteColumn(req.user, id(req.params.id), id(req.params.colId))));
 
   api.get("/tasks", send(req => svc.listTasks(req.user, req.query)));
   api.get("/tasks/counts", send(req => svc.counts(req.user)));
@@ -227,7 +231,9 @@ export function createApp({
   api.get("/tasks/:id", send(req => svc.getTask(req.user, id(req.params.id))));
   api.patch("/tasks/:id", send(req => svc.updateTask(req.user, id(req.params.id), req.body ?? {})));
   api.delete("/tasks/:id", send(req => svc.deleteTask(req.user, id(req.params.id))));
-  api.post("/tasks/:id/move", send(req => svc.moveTask(req.user, id(req.params.id), req.body?.status)));
+  api.post("/tasks/:id/move", send(req => req.body?.column_id != null
+    ? svc.moveToColumn(req.user, id(req.params.id), id(req.body.column_id))
+    : svc.moveTask(req.user, id(req.params.id), req.body?.status)));
   api.post("/tasks/:id/postpone", send(req => svc.postponeTask(req.user, id(req.params.id))));
 
   api.post("/tasks/:id/checklist", send(req => svc.addChecklist(req.user, id(req.params.id), req.body?.text), 201));

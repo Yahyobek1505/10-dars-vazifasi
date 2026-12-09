@@ -16,6 +16,8 @@ export const REPEATS = ["none", "daily", "weekdays", "weekly", "monthly"];
 export const ROLES = ["admin", "manager", "staff"];
 /** Bir xodimda bir vaqtda shu holatda nechta vazifa bo'lishi mumkin */
 export const WIP_LIMITS = { doing: 3 };
+export const COLUMN_KINDS = ["new", "doing", "review", "done"]; // doska ustunlari bog'lanadigan holatlar
+const MAX_COLUMNS = 12;
 const ACTIVE = "t.status NOT IN ('done','cancelled')";
 const COLORS = ["#6366f1", "#ec4899", "#14b8a6", "#f59e0b", "#0ea5e9", "#8b5cf6", "#ef4444", "#22c55e"];
 const TIMING_KEYS = ["due_at", "start_at", "end_at", "all_day", "estimate_min", "reminder", "repeat_rule"];
@@ -112,13 +114,116 @@ export function createService(db, notifier = null, clock = () => Date.now(), sto
   const userByTelegram = tgId => one("SELECT * FROM users WHERE telegram_id = ? AND active = 1", tgId);
 
   /* ---------------- Doskalar ---------------- */
-  const listBoards = () => q("SELECT * FROM boards ORDER BY id");
+  // Har bir doskada ustunlar bor; har biri tizim holatlaridan biriga (kind) bog'langan.
+  // Ustuni yo'q doskaga standart to'rttasi yaratiladi (bir vaqtda ikki so'rov kelsa, noyob indeks takrorni to'xtatadi).
+  async function ensureColumns() {
+    const empty = await q("SELECT id FROM boards b WHERE NOT EXISTS (SELECT 1 FROM board_columns c WHERE c.board_id = b.id)");
+    for (const b of empty) {
+      for (const [i, kind] of COLUMN_KINDS.entries()) {
+        await run("INSERT INTO board_columns (board_id, name, kind, position, is_default, created_at) VALUES (?,?,?,?,1,?) ON CONFLICT DO NOTHING",
+          b.id, STATUS_NAMES[kind], kind, i, now());
+      }
+    }
+  }
+  async function listBoards() {
+    await ensureColumns();
+    const [boards, cols] = await Promise.all([q("SELECT * FROM boards ORDER BY id"), q("SELECT * FROM board_columns ORDER BY board_id, position, id")]);
+    return boards.map(b => ({ ...b, columns: cols.filter(c => c.board_id === b.id).map(shapeColumn) }));
+  }
+  const shapeColumn = c => ({ id: c.id, board_id: c.board_id, name: c.name, kind: c.kind, color: c.color, position: c.position });
+  async function getBoard(id) {
+    const b = (await listBoards()).find(x => x.id === Number(id));
+    if (!b) throw notFound("Doska topilmadi");
+    return b;
+  }
   async function createBoard(actor, input) {
     if (actor.role === "staff") throw forbidden("Doska yaratish rahbar yoki admin uchun");
     const name = str(input.name, "Doska nomi", 2, 80);
     const dep = actor.role === "admin" ? (input.department_id ?? null) : actor.department_id;
     const id = await insert("INSERT INTO boards (name, department_id, color, created_at) VALUES (?,?,?,?)", name, dep, input.color ?? null, now());
-    return one("SELECT * FROM boards WHERE id = ?", id);
+    return getBoard(id);
+  }
+
+  /* ---------------- Doska ustunlari ---------------- */
+  // Ustunlarni admin yoki doska bo'limining rahbari boshqaradi
+  async function boardForEdit(actor, boardId) {
+    const b = await getBoard(boardId);
+    const ok = actor.role === "admin" || (actor.role === "manager" && actor.department_id != null && b.department_id === actor.department_id);
+    if (!ok) throw forbidden("Ustunlarni faqat admin yoki shu bo'lim rahbari o'zgartira oladi");
+    return b;
+  }
+  const columnOf = (b, colId) => {
+    const c = b.columns.find(x => x.id === Number(colId));
+    if (!c) throw notFound("Ustun topilmadi");
+    return c;
+  };
+  const colColor = v => (v == null || v === "" ? null : /^#[0-9a-f]{6}$/i.test(String(v)) ? String(v) : (() => { throw bad("Rang #rrggbb ko'rinishida bo'lsin"); })());
+
+  async function createColumn(actor, boardId, input = {}) {
+    const b = await boardForEdit(actor, boardId);
+    if (b.columns.length >= MAX_COLUMNS) throw bad(`Bir doskada ko'pi bilan ${MAX_COLUMNS} ta ustun bo'ladi`);
+    const kind = input.kind ?? "doing";
+    if (!COLUMN_KINDS.includes(kind)) throw bad("Ustun turi noto'g'ri");
+    const name = str(input.name, "Ustun nomi", 1, 40);
+    // Yangi ustun shu turdagi oxirgi ustundan keyin turadi
+    const after = b.columns.filter(c => c.kind === kind).at(-1) ?? b.columns.at(-1);
+    const pos = after ? after.position + 1 : 0;
+    await db.transaction(async () => {
+      await run("UPDATE board_columns SET position = position + 1 WHERE board_id = ? AND position >= ?", b.id, pos);
+      await insert("INSERT INTO board_columns (board_id, name, kind, color, position, created_at) VALUES (?,?,?,?,?,?)", b.id, name, kind, colColor(input.color), pos, now());
+    });
+    return getBoard(b.id);
+  }
+
+  async function updateColumn(actor, boardId, colId, patch = {}) {
+    const b = await boardForEdit(actor, boardId);
+    const c = columnOf(b, colId);
+    const f = {};
+    if (patch.name !== undefined) f.name = str(patch.name, "Ustun nomi", 1, 40);
+    if (patch.color !== undefined) f.color = colColor(patch.color);
+    if (patch.kind !== undefined && patch.kind !== c.kind) {
+      if (!COLUMN_KINDS.includes(patch.kind)) throw bad("Ustun turi noto'g'ri");
+      if (b.columns.filter(x => x.kind === c.kind).length < 2) throw bad(`"${STATUS_NAMES[c.kind]}" turidagi yagona ustun — turini o'zgartirib bo'lmaydi`);
+      if (await count("SELECT COUNT(*) AS n FROM tasks WHERE column_id = ? AND deleted_at IS NULL", c.id)) throw bad("Ustunda vazifalar bor — turini o'zgartirishdan oldin ularni boshqa ustunga o'tkazing");
+      f.kind = patch.kind; f.is_default = 0;
+    }
+    if (Object.keys(f).length) await setFields("board_columns", c.id, f);
+    return getBoard(b.id);
+  }
+
+  async function deleteColumn(actor, boardId, colId) {
+    const b = await boardForEdit(actor, boardId);
+    const c = columnOf(b, colId);
+    if (b.columns.filter(x => x.kind === c.kind).length < 2) throw bad(`"${STATUS_NAMES[c.kind]}" turidagi yagona ustunni o'chirib bo'lmaydi`);
+    await db.transaction(async () => {
+      // Vazifalari shu turdagi birinchi ustunga tushadi
+      await run("UPDATE tasks SET column_id = NULL WHERE column_id = ?", c.id);
+      await run("DELETE FROM board_columns WHERE id = ?", c.id);
+    });
+    return getBoard(b.id);
+  }
+
+  async function reorderColumns(actor, boardId, ids) {
+    const b = await boardForEdit(actor, boardId);
+    const order = Array.isArray(ids) ? ids.map(Number) : [];
+    const known = new Set(b.columns.map(c => c.id));
+    if (order.length !== known.size || new Set(order).size !== order.length || !order.every(id => known.has(id))) throw bad("Ustunlar ro'yxati to'liq emas");
+    await db.transaction(async () => {
+      for (const [i, id] of order.entries()) await run("UPDATE board_columns SET position = ? WHERE id = ?", i, id);
+    });
+    return getBoard(b.id);
+  }
+
+  /** Vazifani doskadagi ustunga o'tkazish; ustun turi boshqacha bo'lsa, holat ham o'zgaradi */
+  async function moveToColumn(actor, id, colId) {
+    const t = await loadTask(actor, id, "edit");
+    const c = columnOf(await getBoard(t.board_id), colId);
+    let res = null;
+    if (c.kind !== t.status) res = await moveTask(actor, id, c.kind);
+    await run("UPDATE tasks SET column_id = ? WHERE id = ?", c.id, id);
+    const fresh = await getTask(actor, id);
+    if (res?.next_task_id) fresh.next_task_id = res.next_task_id;
+    return fresh;
   }
   const listDepartments = () => q("SELECT * FROM departments ORDER BY id");
   const defaultBoard = async actor =>
@@ -346,7 +451,7 @@ export function createService(db, notifier = null, clock = () => Date.now(), sto
     }
     if (patch.board_id !== undefined && patch.board_id !== t.board_id) {
       if (!(await one("SELECT id FROM boards WHERE id = ?", patch.board_id))) throw bad("Doska topilmadi");
-      f.board_id = patch.board_id; changes.push("doska");
+      f.board_id = patch.board_id; f.column_id = null; changes.push("doska");
     }
     let newAssignee = null;
     if (patch.assignee_id !== undefined && patch.assignee_id !== t.assignee_id) {
@@ -381,7 +486,7 @@ export function createService(db, notifier = null, clock = () => Date.now(), sto
     }
     const ts = now();
     const next = await db.transaction(async () => {
-      await run("UPDATE tasks SET status = ?, completed_at = ?, updated_at = ? WHERE id = ?", status, status === "done" ? ts : null, ts, id);
+      await run("UPDATE tasks SET status = ?, column_id = NULL, completed_at = ?, updated_at = ? WHERE id = ?", status, status === "done" ? ts : null, ts, id);
       if (["done", "cancelled"].includes(status)) await stopTaskTimers(id);
       await log(id, system ? null : actor.id, "status", `${STATUS_NAMES[t.status]} → ${STATUS_NAMES[status]}${system ? " (avtomatik)" : ""}`);
       if (t.status === "done" && t.repeat_rule !== "none") await unspawnRepeat(t);
@@ -889,6 +994,7 @@ export function createService(db, notifier = null, clock = () => Date.now(), sto
     getUser, publicUser, listUsers, createUser, updateUser, resetInvite, linkTelegram, userByTelegram,
     // boards
     listBoards, createBoard, listDepartments,
+    createColumn, updateColumn, deleteColumn, reorderColumns, moveToColumn,
     // tasks
     listTasks, counts, getTask, createTask, previewTask, updateTask, moveTask, postponeTask, deleteTask,
     addChecklist, updateChecklist, deleteChecklist, addComment,

@@ -41,7 +41,7 @@ async function call(method, path, body, who, headers = {}) {
 
 before(async () => {
   db = await openDb({ url: PG_URL });
-  if (PG_URL) await db.run("TRUNCATE attachments, time_entries, notifications, activity_log, comments, checklist_items, task_tags, tasks, boards, users, departments, branches, meta RESTART IDENTITY CASCADE");
+  if (PG_URL) await db.run("TRUNCATE attachments, board_columns, time_entries, notifications, activity_log, comments, checklist_items, task_tags, tasks, boards, users, departments, branches, meta RESTART IDENTITY CASCADE");
   svc = createService(db, notifier, () => clock);
   seed = await seedDemo(db, svc);
   const bot = createBot({ svc, tg: fakeTg, webAppUrl: "https://example.test/app" });
@@ -542,4 +542,63 @@ test("bot: vazifa xabariga javob — fayl biriktiriladi, matn izoh bo'ladi", asy
   await hook({ update_id: 954, message: { ...base, message_id: 15, reply_to_message: taskMsg, document: { file_id: "d3", file_name: "katta.zip", file_size: 30 * 1024 * 1024 } } });
   assert.match(lastSend(), /4 MB/);
   assert.equal((await call("GET", `/api/tasks/${t.id}`, null, "dilnoza")).body.attachments.length, 2);
+});
+
+test("doska ustunlari: standartlar, qo'shish, ko'chirish, tartib va o'chirish", async () => {
+  const boards = (await call("GET", "/api/boards", null, "dilnoza")).body;
+  const edu = boards.find(b => b.id === seed.boards.edu);
+  assert.deepEqual(edu.columns.map(c => c.kind), ["new", "doing", "review", "done"]);
+  assert.equal((await call("GET", "/api/boards", null, "admin")).body.find(b => b.id === seed.boards.edu).columns.length, 4, "standartlar takrorlanmaydi");
+
+  // Ruxsat: xodim va boshqa bo'lim rahbari — yo'q; shu bo'lim rahbari — ha
+  assert.equal((await call("POST", `/api/boards/${edu.id}/columns`, { name: "Kutilmoqda", kind: "doing" }, "dilnoza")).status, 403);
+  assert.equal((await call("POST", `/api/boards/${edu.id}/columns`, { name: "Kutilmoqda", kind: "doing" }, "malika")).status, 403);
+  assert.equal((await call("POST", `/api/boards/${edu.id}/columns`, { name: "X", kind: "cancelled" }, "aziz")).status, 400);
+  const r = await call("POST", `/api/boards/${edu.id}/columns`, { name: "Kutilmoqda", kind: "doing", color: "#f59e0b" }, "aziz");
+  assert.equal(r.status, 201);
+  assert.deepEqual(r.body.columns.map(c => c.name), ["Yangi", "Jarayonda", "Kutilmoqda", "Tekshiruvda", "Bajarildi"]);
+  const wait = r.body.columns.find(c => c.name === "Kutilmoqda");
+  const doneCol = r.body.columns.find(c => c.kind === "done");
+
+  // Ustunga ko'chirish holatni ham o'zgartiradi
+  const t = (await call("POST", "/api/tasks", { title: "Ustun sinovi", assignee_id: seed.users.dilnoza, board_id: edu.id }, "aziz")).body;
+  let m = await call("POST", `/api/tasks/${t.id}/move`, { column_id: wait.id }, "dilnoza");
+  assert.equal(m.status, 200);
+  assert.equal(m.body.status, "doing");
+  assert.equal(m.body.column_id, wait.id);
+  // Begona doskaning ustuni — 404
+  const mktCol = boards.find(b => b.id === seed.boards.mkt).columns[0];
+  assert.equal((await call("POST", `/api/tasks/${t.id}/move`, { column_id: mktCol.id }, "dilnoza")).status, 404);
+  // Holat bo'yicha ko'chirish ustunni tozalaydi
+  m = await call("POST", `/api/tasks/${t.id}/move`, { status: "review" }, "dilnoza");
+  assert.equal(m.body.column_id, null);
+  m = await call("POST", `/api/tasks/${t.id}/move`, { column_id: wait.id }, "dilnoza");
+  assert.equal(m.body.status, "doing");
+
+  // Nomini o'zgartirish; yagona turdagi ustunning turini o'zgartirish yoki o'chirish mumkin emas
+  assert.equal((await call("PATCH", `/api/boards/${edu.id}/columns/${wait.id}`, { name: "Kutish" }, "aziz")).body.columns.find(c => c.id === wait.id).name, "Kutish");
+  assert.equal((await call("DELETE", `/api/boards/${edu.id}/columns/${doneCol.id}`, null, "aziz")).status, 400);
+  assert.equal((await call("PATCH", `/api/boards/${edu.id}/columns/${doneCol.id}`, { kind: "doing" }, "aziz")).status, 400);
+  assert.equal((await call("PATCH", `/api/boards/${edu.id}/columns/${wait.id}`, { kind: "review" }, "aziz")).status, 400, "ichida vazifa bor");
+
+  // Tartib
+  const ids = r.body.columns.map(c => c.id);
+  assert.equal((await call("PUT", `/api/boards/${edu.id}/columns/order`, { ids: ids.slice(1) }, "aziz")).status, 400);
+  const re = await call("PUT", `/api/boards/${edu.id}/columns/order`, { ids: [...ids].reverse() }, "admin");
+  assert.equal(re.status, 200);
+  assert.deepEqual(re.body.columns.map(c => c.id), [...ids].reverse());
+
+  // O'chirish: vazifa shu turdagi birinchi ustunga tushadi (column_id = NULL), holati saqlanadi
+  const del = await call("DELETE", `/api/boards/${edu.id}/columns/${wait.id}`, null, "aziz");
+  assert.equal(del.status, 200);
+  assert.equal(del.body.columns.length, 4);
+  const after = (await call("GET", `/api/tasks/${t.id}`, null, "dilnoza")).body;
+  assert.equal(after.status, "doing");
+  assert.equal(after.column_id, null);
+
+  // Yangi doska standart ustunlar bilan yaratiladi
+  const nb = await call("POST", "/api/boards", { name: "Yangi doska" }, "aziz");
+  assert.equal(nb.status, 201);
+  assert.equal(nb.body.columns.length, 4);
+  await call("POST", `/api/tasks/${t.id}/move`, { status: "done" }, "dilnoza");
 });

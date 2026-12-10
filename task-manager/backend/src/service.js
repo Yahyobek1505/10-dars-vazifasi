@@ -55,7 +55,8 @@ export function createService(db, notifier = null, clock = () => Date.now(), sto
     erp_linked: u.erp_id != null,
   });
   const listUsers = async () => (await q("SELECT * FROM users WHERE active = 1 ORDER BY full_name")).map(publicUser);
-  const cleanUsername = v => (v ? String(v).replace(/^@/, "").trim() || null : null);
+  // "@ali", "ali", "t.me/ali" yoki "https://t.me/ali" — hammasi "ali"
+  const cleanUsername = v => (v ? String(v).trim().replace(/^(https?:\/\/)?(www\.)?(t|telegram)\.me\//i, "").replace(/^@/, "").replace(/[/?#].*$/, "").trim() || null : null);
 
   async function createUser(actor, input) {
     if (actor.role !== "admin") throw forbidden("Xodim qo'shish faqat admin uchun");
@@ -830,7 +831,8 @@ export function createService(db, notifier = null, clock = () => Date.now(), sto
     const r = await one("SELECT value FROM meta WHERE key = ?", `login:${code}`);
     if (!r) return null;
     const [created, uid] = r.value.split(":");
-    return { value: r.value, created: Number(created), userId: uid ? Number(uid) : null, expired: now() - Number(created) > LOGIN_TTL };
+    // uid: bo'sh — kutilmoqda, "0" — Telegram akkaunti tizimda topilmadi, aks holda — tasdiqlagan xodim
+    return { value: r.value, created: Number(created), denied: uid === "0", userId: uid && uid !== "0" ? Number(uid) : null, expired: now() - Number(created) > LOGIN_TTL };
   };
   async function createLogin() {
     for (const r of await q("SELECT key, value FROM meta WHERE key LIKE 'login:%'"))
@@ -842,11 +844,18 @@ export function createService(db, notifier = null, clock = () => Date.now(), sto
   /** "pending" | "approved" | "expired" */
   async function loginStatus(code) {
     const r = await loginRow(code);
-    return !r || r.expired ? "expired" : r.userId ? "approved" : "pending";
+    return !r || r.expired || r.denied ? "expired" : r.userId ? "approved" : "pending";
+  }
+  /** Havolani ochgan Telegram akkaunti hech bir xodimga bog'lanmagan — sahifa kutib qolmasin */
+  async function denyLogin(code) {
+    const r = await loginRow(code);
+    if (!r || r.expired || r.userId || r.denied) return false;
+    await run("UPDATE meta SET value = ? WHERE key = ? AND value = ?", `${r.created}:0`, `login:${code}`, r.value);
+    return true;
   }
   async function approveLogin(code, user, ok = true) {
     const r = await loginRow(code);
-    if (!r || r.expired || r.userId) return false;
+    if (!r || r.expired || r.userId || r.denied) return false;
     if (!ok) { await run("DELETE FROM meta WHERE key = ?", `login:${code}`); return true; }
     const { changes } = await run("UPDATE meta SET value = ? WHERE key = ? AND value = ?", `${r.created}:${user.id}`, `login:${code}`, r.value);
     return changes === 1;
@@ -855,6 +864,7 @@ export function createService(db, notifier = null, clock = () => Date.now(), sto
   async function claimLogin(code) {
     const r = await loginRow(code);
     if (!r || r.expired) { if (r) await run("DELETE FROM meta WHERE key = ?", `login:${code}`); return { status: "expired" }; }
+    if (r.denied) { await run("DELETE FROM meta WHERE key = ?", `login:${code}`); return { status: "unknown" }; }
     if (!r.userId) return { status: "pending" };
     const { changes } = await run("DELETE FROM meta WHERE key = ? AND value = ?", `login:${code}`, r.value);
     const user = changes === 1 ? await getUser(r.userId) : null;
@@ -1006,7 +1016,7 @@ export function createService(db, notifier = null, clock = () => Date.now(), sto
     // jobs
     runOverdue, runReminders, dailyDigest, tick, claimTick, claimInterval, summary, bootstrap,
     syncErpRoster, userByErp, claimErpJti, erpStatus, linkErp,
-    createLogin, loginStatus, approveLogin, claimLogin,
+    createLogin, loginStatus, approveLogin, denyLogin, claimLogin,
     now,
   };
 }

@@ -602,3 +602,28 @@ test("doska ustunlari: standartlar, qo'shish, ko'chirish, tartib va o'chirish", 
   assert.equal(nb.body.columns.length, 4);
   await call("POST", `/api/tasks/${t.id}/move`, { status: "done" }, "dilnoza");
 });
+
+test("kompyuterdan kirish: yangi xodim botga birinchi marta kirish havolasi orqali ulanadi", async () => {
+  const hook = update => call("POST", "/api/telegram/webhook", update, null, { "x-telegram-bot-api-secret-token": webhookSecretFor(BOT) });
+  const nu = (await call("POST", "/api/users", { full_name: "Yangi Xodim", telegram_username: "https://t.me/Yangi_Xodim" }, "admin")).body;
+  assert.equal(nu.telegram_username, "Yangi_Xodim");
+  const tgId = 777001;
+  const { code } = (await call("POST", "/api/auth/bot")).body;
+  tgCalls.length = 0;
+  await hook({ update_id: 40, message: { chat: { id: tgId, type: "private" }, from: { id: tgId, username: "yangi_xodim" }, text: `/start login_${code}` } });
+  assert.match(tgCalls.find(c => c.method === "sendMessage").body.text, /Kompyuterda/);
+  await hook({ update_id: 41, callback_query: { id: "n", from: { id: tgId }, data: `l:${code}:ok` } });
+  const ok = await call("GET", `/api/auth/bot/${code}`);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.user.id, nu.id);
+
+  // Tizimda yo'q akkaunt: bot tushuntiradi, sahifa kutib qolmay xabar oladi
+  const c2 = (await call("POST", "/api/auth/bot")).body.code;
+  tgCalls.length = 0;
+  await hook({ update_id: 42, message: { chat: { id: 777002, type: "private" }, from: { id: 777002, username: "begona" }, text: `/start login_${c2}` } });
+  assert.match(tgCalls.find(c => c.method === "sendMessage").body.text, /qo'shilmagansiz \(@begona\)/);
+  const r = await call("GET", `/api/auth/bot/${c2}`);
+  assert.equal(r.status, 403);
+  assert.match(r.body.error, /qo'shilmagan/);
+  assert.equal((await call("GET", `/api/auth/bot/${c2}`)).status, 410);
+});

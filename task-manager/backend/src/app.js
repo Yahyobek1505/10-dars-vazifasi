@@ -92,6 +92,7 @@ export function createApp({
     const r = await svc.claimLogin(req.params.code);
     if (r.status === "ok") return res.json(issue(r.user));
     if (r.status === "pending") return res.status(202).json({ pending: true });
+    if (r.status === "unknown") throw new HttpError(403, "Bu Telegram akkaunti vazifalar tizimiga qo'shilmagan. Administrator sizni «Xodimlar» bo'limida Telegram username'ingiz bilan qo'shsin, keyin qaytadan kiring.");
     throw new HttpError(410, "Kirish havolasi eskirdi. Qaytadan urinib ko'ring.");
   });
 

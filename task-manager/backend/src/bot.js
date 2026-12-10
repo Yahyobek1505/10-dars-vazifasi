@@ -61,8 +61,17 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
 
     if (cmd === "/start" && arg.startsWith("login_")) {
       const code = arg.slice(6);
-      const user = await svc.userByTelegram(msg.from.id);
-      if (!user) return say(chat, "Avval tizimga ulaning: admin bergan taklif havolasini oching.");
+      if (await svc.loginStatus(code) !== "pending") return say(chat, "⌛ Bu kirish havolasi eskirgan. Kompyuterdagi sahifani yangilab, qaytadan urinib ko'ring.");
+      // Yangi xodim: admin kiritgan username bo'yicha shu yerning o'zida bog'lanadi
+      const user = await svc.linkTelegram(msg.from, null);
+      if (!user) {
+        await svc.denyLogin(code);
+        const who = msg.from.username ? `@${msg.from.username}` : "username'siz akkaunt";
+        return say(chat, `Siz hali vazifalar tizimiga qo'shilmagansiz (${who}).\n\n` +
+          (msg.from.username
+            ? `Administratorga Telegram username'ingizni (${who}) ayting: u sizni «Xodimlar» bo'limida qo'shsin. Keyin kompyuterda qaytadan «Telegram orqali kirish»ni bosing.`
+            : "Telegram sozlamalarida username o'rnating va uni administratorga ayting yoki administratordan taklif havolasini so'rang."));
+      }
       if (await svc.loginStatus(code) !== "pending") return say(chat, "⌛ Bu kirish havolasi eskirgan. Kompyuterdagi sahifani yangilab, qaytadan urinib ko'ring.");
       return say(chat, "💻 Kompyuterda IT-Line Vazifalar sahifasiga kirmoqchimisiz?\n\nAgar havolani o'zingiz ochmagan bo'lsangiz, «Yo'q» ni bosing.", { inline_keyboard: [[
         { text: "✅ Ha, kiraman", callback_data: `l:${code}:ok` }, { text: "❌ Yo'q", callback_data: `l:${code}:no` },

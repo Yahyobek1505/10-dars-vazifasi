@@ -33,6 +33,9 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
   const appButton = webAppUrl ? { inline_keyboard: [[{ text: "📱 Ilovani ochish", web_app: { url: webAppUrl } }]] } : undefined;
   const say = (chat_id, text, reply_markup) => tg("sendMessage", { chat_id, text, reply_markup });
 
+  // Admin so'rovni tasdiqlagach — odamning o'ziga xabar (bot yoki sayt orqali tasdiqlansa ham)
+  const welcome = (tgId, u) => say(tgId, `✅ Siz IT-Line Vazifalar tizimiga qo'shildingiz, ${u.full_name.split(" ")[0]}!\n\nKompyuterda kirish uchun sahifadagi «Telegram orqali kirish»ni qayta bosing.\n\n${HELP}`, appButton).catch(() => {});
+
   // Tanilmagan odam: adminlarga so'rov yuboriladi, ular bir tugma bilan qo'shadi
   async function unknownUser(chat, from, intro) {
     const who = from.username ? `@${from.username}` : "username'siz akkaunt";
@@ -199,7 +202,7 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
         const u = await svc.approveJoin(admin, tgId, jm[2] === "new" ? null : Number(jm[2]));
         await answer(`✅ ${u.full_name} qo'shildi`);
         await edit(`✅ Tizimga qo'shildi: ${u.full_name}${jm[2] === "new" ? "\nBo'limi va lavozimini saytdagi «Xodimlar» bo'limida belgilang." : ""}`);
-        await say(tgId, `✅ Siz IT-Line Vazifalar tizimiga qo'shildingiz, ${u.full_name.split(" ")[0]}!\n\nKompyuterda kirish uchun sahifadagi «Telegram orqali kirish»ni qayta bosing.\n\n${HELP}`, appButton).catch(() => {});
+        await welcome(tgId, u);
       } catch (e) {
         if (e instanceof HttpError) { await answer(e.message); if (e.status === 410 || e.status === 409) await edit(`ℹ️ ${e.message}`); return; }
         throw e;
@@ -278,5 +281,5 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
       }
     }
   }
-  return { handleUpdate, startPolling, stop: () => { stopped = true; } };
+  return { handleUpdate, startPolling, welcome, stop: () => { stopped = true; } };
 }

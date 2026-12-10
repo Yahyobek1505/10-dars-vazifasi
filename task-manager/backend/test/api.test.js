@@ -678,3 +678,25 @@ test("notanish odam botga kirsa — adminga so'rov, admin bir tugma bilan qo'sha
   await hook({ update_id: 59, message: { chat: { id: 888003, type: "private" }, from: { id: 888003, first_name: "Begona" }, text: "/start" } });
   assert.match(tgCalls.find(c => c.method === "sendMessage").body.text, /rad etgan/);
 });
+
+test("sayt: kutayotgan so'rovlar ro'yxati, tasdiqlash va rad etish", async () => {
+  const hook = update => call("POST", "/api/telegram/webhook", update, null, { "x-telegram-bot-api-secret-token": webhookSecretFor(BOT) });
+  await hook({ update_id: 70, message: { chat: { id: 889001, type: "private" }, from: { id: 889001, first_name: "Kamola", username: "kamola_x" }, text: "/start" } });
+  await hook({ update_id: 71, message: { chat: { id: 889002, type: "private" }, from: { id: 889002, first_name: "Spam" }, text: "/start" } });
+  assert.equal((await call("GET", "/api/joins", null, "aziz")).status, 403);
+  const list = (await call("GET", "/api/joins", null, "admin")).body;
+  assert.ok(list.some(j => j.tg_id === 889001 && j.username === "kamola_x" && j.name === "Kamola"));
+  assert.ok((await call("GET", "/api/me", null, "admin")).body.joins >= 2);
+
+  tgCalls.length = 0;
+  const r = await call("POST", "/api/joins/889001/approve", {}, "admin");
+  assert.equal(r.status, 200);
+  assert.equal(r.body.full_name, "Kamola");
+  assert.equal(r.body.telegram_linked, true);
+  assert.match(tgCalls.find(c => c.method === "sendMessage" && c.body.chat_id === 889001).body.text, /qo'shildingiz, Kamola/);
+  assert.equal((await call("POST", "/api/joins/889001/approve", {}, "admin")).status, 410); // so'rov allaqachon ko'rib chiqilgan
+
+  assert.equal((await call("POST", "/api/joins/889002/reject", null, "admin")).body.ok, true);
+  const left = (await call("GET", "/api/joins", null, "admin")).body;
+  assert.ok(!left.some(j => j.tg_id === 889001 || j.tg_id === 889002));
+});

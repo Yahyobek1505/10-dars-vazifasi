@@ -159,6 +159,17 @@ export function createService(db, notifier = null, clock = () => Date.now(), sto
     });
     return getUser(id);
   }
+  /** Kutayotgan so'rovlar (saytdagi «Xodimlar» sahifasi uchun) */
+  async function listJoins(actor) {
+    if (actor.role !== "admin") throw forbidden("Faqat admin");
+    const out = [];
+    for (const r of await q("SELECT key, value FROM meta WHERE key LIKE 'join:%'")) {
+      let j; try { j = JSON.parse(r.value); } catch { continue; }
+      if (j.rejected || now() - j.ts > JOIN_TTL) continue;
+      out.push({ tg_id: Number(r.key.slice(5)), name: j.name || null, username: j.username || null, at: j.ts });
+    }
+    return out.sort((a, b) => b.at - a.at);
+  }
   async function rejectJoin(actor, tgId) {
     if (actor.role !== "admin") throw forbidden("Faqat admin");
     const req = await getJoin(tgId);
@@ -1070,7 +1081,7 @@ export function createService(db, notifier = null, clock = () => Date.now(), sto
     runOverdue, runReminders, dailyDigest, tick, claimTick, claimInterval, summary, bootstrap,
     syncErpRoster, userByErp, claimErpJti, erpStatus, linkErp,
     createLogin, loginStatus, approveLogin, denyLogin, claimLogin,
-    requestJoin, getJoin, approveJoin, rejectJoin,
+    requestJoin, getJoin, approveJoin, rejectJoin, listJoins,
     now,
   };
 }

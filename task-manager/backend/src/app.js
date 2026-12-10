@@ -201,7 +201,8 @@ export function createApp({
   const id = v => { const n = Number(v); if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, "ID noto'g'ri"); return n; };
   const send = (fn, status = 200) => async (req, res) => res.status(status).json(await fn(req));
 
-  api.get("/me", send(async req => ({ user: svc.publicUser(req.user), counts: await svc.counts(req.user), bot_username: await getBotUsername(), erp: erp.enabled ? { url: erp.url } : null, file_max: MAX_FILE_BYTES })));
+  api.get("/me", send(async req => ({ user: svc.publicUser(req.user), counts: await svc.counts(req.user), bot_username: await getBotUsername(), erp: erp.enabled ? { url: erp.url } : null, file_max: MAX_FILE_BYTES,
+    joins: req.user.role === "admin" ? (await svc.listJoins(req.user)).length : 0 })));
 
   api.get("/users", send(() => svc.listUsers()));
   api.post("/users", send(req => svc.createUser(req.user, req.body ?? {}), 201));
@@ -210,6 +211,15 @@ export function createApp({
   api.post("/users/:id/link-erp", send(req => svc.linkErp(req.user, id(req.params.id), id(req.body?.from_user_id))));
 
   const adminOnly = req => { if (req.user.role !== "admin") throw new HttpError(403, "Faqat admin"); };
+  // Botga kirgan, lekin tizimda yo'q odamlarning so'rovlari
+  api.get("/joins", send(req => svc.listJoins(req.user)));
+  api.post("/joins/:tgId/approve", send(async req => {
+    const tgId = id(req.params.tgId);
+    const u = await svc.approveJoin(req.user, tgId, req.body?.user_id != null ? id(req.body.user_id) : null);
+    if (bot?.welcome) await bot.welcome(tgId, u);
+    return svc.publicUser(u);
+  }));
+  api.post("/joins/:tgId/reject", send(async req => ({ ok: !!(await svc.rejectJoin(req.user, id(req.params.tgId))) })));
   api.get("/integrations/erp/status", send(async req => { adminOnly(req); return { enabled: !!erp.enabled, url: erp.url || null, ...(await svc.erpStatus()) }; }));
   api.post("/integrations/erp/sync", send(async req => {
     adminOnly(req);

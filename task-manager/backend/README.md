@@ -11,7 +11,7 @@ npm install
 cp .env.example .env        # SESSION_SECRET'ni o'zgartiring, BOT_TOKEN'ni qo'ying
 npm run seed                # namunaviy xodimlar, doskalar, vazifalar + taklif kodlari
 npm start                   # http://localhost:3000/api/health
-npm test                    # 46 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
+npm test                    # 47 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
 ```
 
 `STATIC_DIR=..` bersangiz, server sahifalarni ham beradi:
@@ -93,6 +93,7 @@ Barcha so'rovlar (kirishdan tashqari) `Authorization: Bearer <token>` talab qila
 | POST | `/api/auth/dev` | `{ user_id }` — faqat `ALLOW_DEV_LOGIN=1` bo'lsa (lokal sinov) |
 | GET | `/api/me` | Joriy xodim va yorliqlar soni |
 | GET/POST | `/api/users`, PATCH `/api/users/:id` | Xodimlar (qo'shish/o'zgartirish — admin) |
+| GET/POST | `/api/joins`; `/api/joins/:tgId/approve` `{user_id?}`; `/api/joins/:tgId/reject` | Botga kirgan, tizimda yo'q odamlarning so'rovlari (admin): mavjud xodimga bog'lash, yangi xodim yaratish yoki rad etish |
 | GET | `/api/departments`, `/api/boards`; POST `/api/boards` | Bo'limlar va doskalar (har bir doska `columns` bilan) |
 | POST/PATCH/DELETE | `/api/boards/:id/columns[/:colId]`; PUT `/api/boards/:id/columns/order` `{ids}` | Doska ustunlari: nom, rang, holat turi (new/doing/review/done), tartib. Admin yoki shu bo'lim rahbari. Har bir turda kamida bitta ustun qoladi |
 | GET | `/api/tasks?tab=&board=&priority=&assignee=&status=&tag=&q=&sort=` | `tab`: active · mine · given · today · late · review · done · all; `sort`: due · priority · created |

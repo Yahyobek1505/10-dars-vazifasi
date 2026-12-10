@@ -390,6 +390,9 @@
   .linkbox { word-break: break-all; background: var(--gold-softer); border: 1px dashed var(--gold); border-radius: 10px; padding: 12px; font-size: 13.5px; font-family: "JetBrains Mono", Consolas, monospace; }
   .tag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 99px; font-size: 13px; font-weight: 600; }
   .tag-ok { background: var(--low-bg); color: var(--low); } .tag-wait { background: var(--track); color: var(--muted); }
+  .join-row { display: grid; grid-template-columns: 1fr minmax(180px, 260px) auto auto; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px dashed var(--line); }
+  .join-row select { height: 34px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--panel); color: var(--text); padding: 0 8px; }
+  @media (max-width: 720px) { .join-row { grid-template-columns: 1fr; } }
   .role-tag { background: var(--gold-softer); color: var(--gold-text); border: 1px solid var(--gold-border); }
 
   /* ---------- Moslashuvchanlik ---------- */
@@ -728,7 +731,7 @@ function logout(expired) {
 /* ---------- Yuklash ---------- */
 async function loadRefs() {
   const [me, users, boards, deps] = await Promise.all([api("GET", "/me"), api("GET", "/users"), api("GET", "/boards"), api("GET", "/departments")]);
-  S.me = me.user; S.counts = me.counts; S.botUsername = me.bot_username; S.users = users; S.boards = boards; S.departments = deps; S.erp = me.erp; S.fileMax = me.file_max || 4 * 1024 * 1024;
+  S.me = me.user; S.counts = me.counts; S.botUsername = me.bot_username; S.users = users; S.boards = boards; S.departments = deps; S.erp = me.erp; S.fileMax = me.file_max || 4 * 1024 * 1024; S.joins = me.joins || 0;
 }
 let seq = 0;
 async function refresh() {
@@ -764,7 +767,7 @@ function renderShell() {
     S.boards.map(b => item(`data-board="${b.id}"`, onTasks && String(ui.board) === String(b.id), `<span class="dot" style="background:${esc(b.color || "var(--none)")}"></span>`, b.name)).join("");
   $("#mgrNav").innerHTML = me.role === "staff" ? "" : `<div class="side-title">Boshqaruv</div>
     ${item('data-page="reports"', ui.page === "reports", icon("chart"), "Hisobot")}
-    ${item('data-page="users"', ui.page === "users", icon("users"), "Xodimlar")}`;
+    ${item('data-page="users"', ui.page === "users", icon("users"), "Xodimlar", S.joins ? `<span class="cnt" title="Tasdiqlashni kutayotgan so'rovlar">${S.joins}</span>` : "")}`;
   $("#collapseBtn").innerHTML = `${icon(ui.narrow ? "unfold" : "fold")}<span>${ui.narrow ? "Menyuni kengaytirish" : "Menyuni yig'ish"}</span>`;
   $("#collapseBtn").title = ui.narrow ? "Menyuni kengaytirish" : "Menyuni yig'ish";
   $("#collapseTop").innerHTML = icon(ui.narrow ? "unfold" : "fold", 22);
@@ -1369,6 +1372,7 @@ async function renderReports(days = Number(localStorage.getItem("itline-rep-days
       <div class="kpi"><span>Kechikkan</span><b style="color:${sum("late") ? "var(--high)" : "inherit"}">${sum("late")}</b></div>
       <div class="kpi"><span>Sarflangan vaqt</span><b>${fmtMin(sum("spent_min")) || "—"}</b></div>
     </div>
+    ${joinsHtml}
     <div class="table-wrap"><table class="rep"><thead><tr><th>Xodim</th><th class="num">Bajarildi</th><th>O'z vaqtida</th><th class="num">Ochiq</th><th class="num">Kechikkan</th><th class="num">Bajarilgan ish</th><th class="num">Sarflangan</th></tr></thead>
     <tbody>${rows.map(r => `<tr><td>${avatar(r.user_id)} ${esc(r.full_name)}</td><td class="num">${r.done}</td>
       <td>${r.on_time_pct == null ? `<span class="count">—</span>` : `<div style="display:flex;gap:8px;align-items:center"><div class="bar"><div style="width:${r.on_time_pct}%;background:${pctColor(r.on_time_pct)}"></div></div>${r.on_time_pct}%</div>`}</td>
@@ -1386,6 +1390,17 @@ async function renderUsers() {
   const isAdmin = S.me.role === "admin";
   const dep = id => (S.departments.find(d => d.id === id) || {}).name || "—";
   const erp = isAdmin ? await api("GET", "/integrations/erp/status").catch(() => null) : null;
+  const joins = isAdmin ? await api("GET", "/joins").catch(() => []) : [];
+  S.joins = joins.length; renderShell();
+  const free = users.filter(u => !u.telegram_linked);
+  const joinsHtml = joins.length ? `<div class="panel" style="padding:16px;margin-bottom:16px;border-color:var(--gold-border)">
+    <h3 style="margin:0 0 4px">📨 Botga kirgan, lekin tizimda yo'q odamlar (${joins.length})</h3>
+    <p class="count" style="margin:0 0 12px">Ro'yxatdagi xodim bo'lsa — uni tanlang (Telegram akkaunti shu xodimga ulanadi), aks holda yangi xodim sifatida qo'shing. Odamga botda darhol xabar boradi.</p>
+    ${joins.map(j => `<div class="join-row" data-tg="${j.tg_id}">
+      <div><b>${esc(j.name || "(ismsiz)")}</b> <span class="count">${j.username ? "@" + esc(j.username) : "username yo'q"} · ${fmtWhen(j.at)}</span></div>
+      <select data-jtarget aria-label="Kimga bog'lash"><option value="">➕ Yangi xodim sifatida</option>${free.map(u => `<option value="${u.id}">🔗 ${esc(u.full_name)}${u.position ? " · " + esc(u.position) : ""}</option>`).join("")}</select>
+      <button class="btn primary sm" data-japprove>Qo'shish</button><button class="btn sm" data-jreject>Rad etish</button>
+    </div>`).join("")}</div>` : "";
   const erpUsers = users.filter(u => u.erp_linked);
   const ls = erp && erp.last_sync;
   $("#pageArea").innerHTML = `
@@ -1393,6 +1408,7 @@ async function renderUsers() {
       ${erp && erp.enabled ? `<button class="btn" id="erpSync">🔄 ITLINE platformasidan yangilash</button>
         <span class="count">🏫 Platforma bilan bog'langan: ${erp.linked} ta${ls ? ` · oxirgi yangilanish: ${fmtWhen(ls.at)}` : ""} · ro'yxat soatiga bir marta o'zi yangilanadi</span>`
       : erp ? `<span class="count" title="Sozlash uchun: ERP_API_URL, ERP_INTEGRATION_KEY, ERP_SSO_SECRET">🏫 ITLINE platformasi bilan bog'lanish hali sozlanmagan</span>` : ""}</div>` : ""}
+    ${joinsHtml}
     <div class="table-wrap"><table class="rep"><thead><tr><th>Xodim</th><th>Lavozim</th><th>Bo'lim</th><th>Rol</th><th>Telegram</th>${erp && erp.enabled ? "<th>Platforma</th>" : ""}${isAdmin ? "<th></th>" : ""}</tr></thead>
     <tbody>${users.map(u => `<tr><td>${avatar(u.id)} ${esc(u.full_name)}</td><td>${esc(u.position || "—")}</td><td>${esc(dep(u.department_id))}</td><td><span class="tag role-tag">${ROLE[u.role]}</span></td>
       <td>${u.telegram_linked ? `<span class="tag tag-ok">✅ ulangan</span>` : `<span class="tag tag-wait">⏳ ulanmagan</span>`}${u.telegram_username ? ` · @${esc(u.telegram_username)}` : ""}</td>
@@ -1400,6 +1416,18 @@ async function renderUsers() {
       ${isAdmin ? `<td>${u.telegram_linked ? "" : `<button class="btn sm" data-invite="${u.id}">🔗 Taklif havolasi</button>`}</td>` : ""}</tr>`).join("")}</tbody></table></div>
     ${isAdmin ? "" : `<p class="count" style="margin-top:12px">Xodim qo'shish faqat admin uchun.</p>`}`;
   $("#addUser") && ($("#addUser").onclick = openAddUser);
+  document.querySelectorAll(".join-row").forEach(row => {
+    const tg = row.dataset.tg, sel = row.querySelector("[data-jtarget]");
+    row.querySelector("[data-japprove]").onclick = async () => {
+      const target = sel.value ? Number(sel.value) : null;
+      const r = await act(() => api("POST", `/joins/${tg}/approve`, target ? { user_id: target } : {}), "✅ Qo'shildi — odamga botda xabar yuborildi");
+      if (r) renderUsers();
+    };
+    row.querySelector("[data-jreject]").onclick = async () => {
+      if (!confirm("So'rov rad etilsinmi?")) return;
+      if (await act(() => api("POST", `/joins/${tg}/reject`), "So'rov rad etildi")) renderUsers();
+    };
+  });
   $("#erpSync") && ($("#erpSync").onclick = async () => {
     const r = await act(() => api("POST", "/integrations/erp/sync"));
     if (r) { toast(`🏫 Yangilandi: ${r.created} ta yangi, ${r.linked} ta bog'landi, ${r.updated} ta o'zgardi, ${r.deactivated} ta nofaol`); S.users = await api("GET", "/users"); renderUsers(); }

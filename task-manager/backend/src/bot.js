@@ -33,6 +33,26 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
   const appButton = webAppUrl ? { inline_keyboard: [[{ text: "📱 Ilovani ochish", web_app: { url: webAppUrl } }]] } : undefined;
   const say = (chat_id, text, reply_markup) => tg("sendMessage", { chat_id, text, reply_markup });
 
+  // Tanilmagan odam: adminlarga so'rov yuboriladi, ular bir tugma bilan qo'shadi
+  async function unknownUser(chat, from, intro) {
+    const who = from.username ? `@${from.username}` : "username'siz akkaunt";
+    const r = await svc.requestJoin(from);
+    if (r.fresh && r.admins.length) {
+      const req = r.request;
+      const text = `🆕 Botga tizimda yo'q odam kirdi:\n👤 ${req.name || "(ismsiz)"}\n✈️ ${req.username ? "@" + req.username : "username yo'q"}\n\nUni tizimga qo'shasizmi? Agar u ro'yxatdagi xodim bo'lsa — ismini tanlang.`;
+      const kb = [
+        ...r.candidates.map(c => [{ text: `🔗 ${c.full_name}${c.position ? " · " + c.position : ""}`.slice(0, 60), callback_data: `j:${from.id}:${c.id}` }]),
+        [{ text: "➕ Yangi xodim sifatida", callback_data: `j:${from.id}:new` }, { text: "❌ Rad etish", callback_data: `j:${from.id}:no` }],
+      ];
+      for (const a of r.admins) await say(a.telegram_id, text, { inline_keyboard: kb }).catch(() => {});
+    }
+    return say(chat, `${intro} (${who}).\n\n` + (r.rejected
+      ? "Administrator so'rovingizni rad etgan. Savol bo'lsa, unga to'g'ridan-to'g'ri murojaat qiling."
+      : r.sent
+        ? "📨 So'rovingiz administratorga yuborildi. U tasdiqlashi bilan shu yerga xabar keladi — keyin qaytadan kiring."
+        : "Administratorga Telegram username'ingizni ayting yoki undan taklif havolasini so'rang."));
+  }
+
   function listText(title, tasks) {
     if (!tasks.length) return `${title}\n\nHozircha vazifa yo'q 🎉`;
     const lines = tasks.slice(0, 20).map((t, i) =>
@@ -66,11 +86,7 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
       const user = await svc.linkTelegram(msg.from, null);
       if (!user) {
         await svc.denyLogin(code);
-        const who = msg.from.username ? `@${msg.from.username}` : "username'siz akkaunt";
-        return say(chat, `Siz hali vazifalar tizimiga qo'shilmagansiz (${who}).\n\n` +
-          (msg.from.username
-            ? `Administratorga Telegram username'ingizni (${who}) ayting: u sizni «Xodimlar» bo'limida qo'shsin. Keyin kompyuterda qaytadan «Telegram orqali kirish»ni bosing.`
-            : "Telegram sozlamalarida username o'rnating va uni administratorga ayting yoki administratordan taklif havolasini so'rang."));
+        return unknownUser(chat, msg.from, "Siz hali vazifalar tizimiga qo'shilmagansiz");
       }
       if (await svc.loginStatus(code) !== "pending") return say(chat, "⌛ Bu kirish havolasi eskirgan. Kompyuterdagi sahifani yangilab, qaytadan urinib ko'ring.");
       return say(chat, "💻 Kompyuterda IT-Line Vazifalar sahifasiga kirmoqchimisiz?\n\nAgar havolani o'zingiz ochmagan bo'lsangiz, «Yo'q» ni bosing.", { inline_keyboard: [[
@@ -80,12 +96,12 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
 
     if (cmd === "/start") {
       const user = await svc.linkTelegram(msg.from, arg || null);
-      if (!user) return say(chat, "Assalomu alaykum! Siz hali tizimga qo'shilmagansiz.\nAdmin bergan taklif havolasini oching yoki unga Telegram username'ingizni yuboring.");
+      if (!user) return unknownUser(chat, msg.from, "Assalomu alaykum! Siz hali vazifalar tizimiga qo'shilmagansiz");
       return say(chat, `Xush kelibsiz, ${user.full_name.split(" ")[0]}! 👋\nEndi vazifalar shu yerga keladi.\n\n${HELP}`, appButton);
     }
 
-    const user = await svc.userByTelegram(msg.from.id);
-    if (!user) return say(chat, "Avval tizimga ulaning: admin bergan taklif havolasini oching (/start <kod>).");
+    const user = await svc.userByTelegram(msg.from.id) ?? await svc.linkTelegram(msg.from, null);
+    if (!user) return unknownUser(chat, msg.from, "Siz hali vazifalar tizimiga qo'shilmagansiz");
 
     // Vazifa xabariga javob: fayl — biriktiriladi, matn — izoh
     const replyTask = taskIdOfMessage(msg.reply_to_message);
@@ -167,6 +183,29 @@ export function createBot({ svc, tg, webAppUrl = "" }) {
 
   async function onCallback(cb) {
     const answer = text => tg("answerCallbackQuery", { callback_query_id: cb.id, text, show_alert: text.length > 60 });
+    const jm = /^j:(\d+):(\d+|new|no)$/.exec(cb.data ?? "");
+    if (jm) {
+      const admin = await svc.userByTelegram(cb.from.id);
+      if (!admin || admin.role !== "admin") return answer("Faqat admin tasdiqlay oladi");
+      const tgId = Number(jm[1]);
+      const edit = text => cb.message && tg("editMessageText", { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text }).catch(() => {});
+      try {
+        if (jm[2] === "no") {
+          const req = await svc.rejectJoin(admin, tgId);
+          await answer(req ? "❌ Rad etildi" : "So'rov allaqachon ko'rib chiqilgan");
+          if (req) await edit(`❌ Rad etildi: ${req.name || ""} ${req.username ? "@" + req.username : ""}`.trim());
+          return;
+        }
+        const u = await svc.approveJoin(admin, tgId, jm[2] === "new" ? null : Number(jm[2]));
+        await answer(`✅ ${u.full_name} qo'shildi`);
+        await edit(`✅ Tizimga qo'shildi: ${u.full_name}${jm[2] === "new" ? "\nBo'limi va lavozimini saytdagi «Xodimlar» bo'limida belgilang." : ""}`);
+        await say(tgId, `✅ Siz IT-Line Vazifalar tizimiga qo'shildingiz, ${u.full_name.split(" ")[0]}!\n\nKompyuterda kirish uchun sahifadagi «Telegram orqali kirish»ni qayta bosing.\n\n${HELP}`, appButton).catch(() => {});
+      } catch (e) {
+        if (e instanceof HttpError) { await answer(e.message); if (e.status === 410 || e.status === 409) await edit(`ℹ️ ${e.message}`); return; }
+        throw e;
+      }
+      return;
+    }
     const lm = /^l:([0-9a-f]{24}):(ok|no)$/.exec(cb.data ?? "");
     if (lm) {
       const user = await svc.userByTelegram(cb.from.id);

@@ -11,7 +11,7 @@ npm install
 cp .env.example .env        # SESSION_SECRET'ni o'zgartiring, BOT_TOKEN'ni qo'ying
 npm run seed                # namunaviy xodimlar, doskalar, vazifalar + taklif kodlari
 npm start                   # http://localhost:3000/api/health
-npm test                    # 45 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
+npm test                    # 46 ta test (Postgres'da: TEST_DATABASE_URL=postgres://... npm test)
 ```
 
 `STATIC_DIR=..` bersangiz, server sahifalarni ham beradi:
@@ -46,6 +46,7 @@ Eslatma: bot bir vaqtda faqat bitta joyda ishlay oladi. Vercel'da webhook ulanga
 1. @BotFather'da bot yarating va tokenni `.env` dagi `BOT_TOKEN` ga yozing.
 2. Admin Mini App'da **⚙️ → 👥 Xodimlar** bo'limida xodim qo'shadi va taklif havolasini oladi (yoki API: `POST /api/users`).
 3. Xodim botga `/start <invite_code>` yuboradi (yoki `https://t.me/<bot>?start=<invite_code>` havolasini ochadi). Agar admin xodimning Telegram username'ini oldindan kiritgan bo'lsa, oddiy `/start` yetarli.
+   Tizimda topilmagan odam botga yozsa, botga ulangan adminlarga so'rov boradi (sutkasiga bir marta): admin uni ro'yxatdagi xodimga bog'laydi, yangi xodim sifatida qo'shadi yoki rad etadi — bitta tugma bilan.
 4. Mini App manzili: Vercel'da avtomatik `https://<sayt>/app.html`. `/api/setup` ochilganda bot menyusiga «Vazifalar» tugmasi qo'shiladi. Boshqa manzil kerak bo'lsa — `WEBAPP_URL`.
 
 Bot imkoniyatlari:

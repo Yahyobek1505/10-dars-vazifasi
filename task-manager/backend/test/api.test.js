@@ -281,7 +281,7 @@ test("admin xodim qo'shadi; xodim webhook orqali botga ulanadi va vazifa bilan i
   assert.match(lastSend().text, /Faol vazifalaringiz|vazifa yo'q/);
 
   await hook(msg("salom", 8999)); // ulanmagan foydalanuvchi
-  assert.match(lastSend().text, /Avval tizimga ulaning/);
+  assert.match(lastSend().text, /qo.shilmagansiz/);
 });
 
 test("kompyuterdan kirish: bot orqali tasdiqlash, kod bir marta ishlaydi va eskiradi", async () => {
@@ -621,9 +621,60 @@ test("kompyuterdan kirish: yangi xodim botga birinchi marta kirish havolasi orqa
   const c2 = (await call("POST", "/api/auth/bot")).body.code;
   tgCalls.length = 0;
   await hook({ update_id: 42, message: { chat: { id: 777002, type: "private" }, from: { id: 777002, username: "begona" }, text: `/start login_${c2}` } });
-  assert.match(tgCalls.find(c => c.method === "sendMessage").body.text, /qo'shilmagansiz \(@begona\)/);
+  assert.match(tgCalls.find(c => c.method === "sendMessage" && c.body.chat_id === 777002).body.text, /qo'shilmagansiz \(@begona\)/);
   const r = await call("GET", `/api/auth/bot/${c2}`);
   assert.equal(r.status, 403);
   assert.match(r.body.error, /qo'shilmagan/);
   assert.equal((await call("GET", `/api/auth/bot/${c2}`)).status, 410);
+});
+
+test("notanish odam botga kirsa — adminga so'rov, admin bir tugma bilan qo'shadi", async () => {
+  const hook = update => call("POST", "/api/telegram/webhook", update, null, { "x-telegram-bot-api-secret-token": webhookSecretFor(BOT) });
+  const adminTg = 1000 + seed.users.admin;
+  const target = (await call("POST", "/api/users", { full_name: "Gulnora Saidova", position: "Kassir" }, "admin")).body; // username kiritilmagan
+  const tgId = 888001;
+  tgCalls.length = 0;
+  await hook({ update_id: 50, message: { chat: { id: tgId, type: "private" }, from: { id: tgId, first_name: "Gulnora", last_name: "S", username: "gulnora_s" }, text: "/start" } });
+  const toPerson = tgCalls.find(c => c.method === "sendMessage" && c.body.chat_id === tgId).body;
+  assert.match(toPerson.text, /qo'shilmagansiz \(@gulnora_s\)/);
+  assert.match(toPerson.text, /administratorga yuborildi/);
+  const toAdmin = tgCalls.find(c => c.method === "sendMessage" && c.body.chat_id === adminTg).body;
+  assert.match(toAdmin.text, /Gulnora S/);
+  const btn = toAdmin.reply_markup.inline_keyboard.flat().find(b => b.text.includes("Gulnora Saidova"));
+  assert.equal(btn.callback_data, `j:${tgId}:${target.id}`);
+
+  // Takror /start adminlarni qayta bezovta qilmaydi
+  tgCalls.length = 0;
+  await hook({ update_id: 51, message: { chat: { id: tgId, type: "private" }, from: { id: tgId, username: "gulnora_s" }, text: "salom" } });
+  assert.equal(tgCalls.filter(c => c.method === "sendMessage" && c.body.chat_id === adminTg).length, 0);
+
+  // Admin bo'lmagan odam tasdiqlay olmaydi
+  tgCalls.length = 0;
+  await hook({ update_id: 52, callback_query: { id: "j0", from: { id: 1000 + seed.users.sardor }, data: btn.callback_data } });
+  assert.match(tgCalls.find(c => c.method === "answerCallbackQuery").body.text, /Faqat admin/);
+
+  // Admin tasdiqlaydi → xodimga bog'lanadi, odamga xabar boradi
+  tgCalls.length = 0;
+  await hook({ update_id: 53, callback_query: { id: "j1", from: { id: adminTg }, data: btn.callback_data, message: { chat: { id: adminTg }, message_id: 9, text: "?" } } });
+  const linked = await svc.userByTelegram(tgId);
+  assert.equal(linked.id, target.id);
+  assert.equal(linked.telegram_username, "gulnora_s");
+  assert.match(tgCalls.find(c => c.method === "sendMessage" && c.body.chat_id === tgId).body.text, /qo'shildingiz, Gulnora/);
+  // Ikkinchi marta bosilsa — allaqachon ko'rib chiqilgan
+  tgCalls.length = 0;
+  await hook({ update_id: 54, callback_query: { id: "j2", from: { id: adminTg }, data: btn.callback_data } });
+  assert.match(tgCalls.find(c => c.method === "answerCallbackQuery").body.text, /ko'rib chiqilgan/);
+
+  // Yangi xodim sifatida qo'shish va rad etish
+  await hook({ update_id: 55, message: { chat: { id: 888002, type: "private" }, from: { id: 888002, first_name: "Jasur" }, text: "/start" } });
+  await hook({ update_id: 56, callback_query: { id: "j3", from: { id: adminTg }, data: "j:888002:new" } });
+  const nu = await svc.userByTelegram(888002);
+  assert.equal(nu.full_name, "Jasur");
+  assert.equal(nu.role, "staff");
+  await hook({ update_id: 57, message: { chat: { id: 888003, type: "private" }, from: { id: 888003, first_name: "Begona" }, text: "/start" } });
+  await hook({ update_id: 58, callback_query: { id: "j4", from: { id: adminTg }, data: "j:888003:no" } });
+  assert.equal(await svc.userByTelegram(888003), undefined);
+  tgCalls.length = 0;
+  await hook({ update_id: 59, message: { chat: { id: 888003, type: "private" }, from: { id: 888003, first_name: "Begona" }, text: "/start" } });
+  assert.match(tgCalls.find(c => c.method === "sendMessage").body.text, /rad etgan/);
 });

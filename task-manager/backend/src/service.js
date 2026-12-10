@@ -114,6 +114,59 @@ export function createService(db, notifier = null, clock = () => Date.now(), sto
   }
   const userByTelegram = tgId => one("SELECT * FROM users WHERE telegram_id = ? AND active = 1", tgId);
 
+  /* ---------------- Botga kirgan notanish odam: admin tasdiqlaydi ---------------- */
+  // So'rov meta jadvalida: join:<telegram_id> → {ts, name, username, rejected?}
+  const JOIN_REPEAT = 24 * 60 * MIN; // bir odam adminlarni sutkasiga bir martadan ko'p bezovta qilmasin
+  const JOIN_TTL = 7 * 24 * 60 * MIN;
+  const tgName = from => [from.first_name, from.last_name].filter(Boolean).join(" ").trim().slice(0, 120);
+  async function getJoin(tgId) {
+    const r = await one("SELECT value FROM meta WHERE key = ?", `join:${Number(tgId)}`);
+    if (!r) return null;
+    try { const j = JSON.parse(r.value); return now() - j.ts > JOIN_TTL ? null : j; } catch { return null; }
+  }
+  /** Yangi so'rov bo'lsa — kimga yuborish (adminlar) va kimga bog'lash mumkin (ulanmagan xodimlar) */
+  async function requestJoin(from) {
+    const old = await getJoin(from.id);
+    if (old && now() - old.ts < JOIN_REPEAT) return { fresh: false, sent: !!old.sent, rejected: !!old.rejected, admins: [], candidates: [] };
+    const admins = await q("SELECT * FROM users WHERE role = 'admin' AND active = 1 AND telegram_id IS NOT NULL ORDER BY id");
+    const req = { ts: now(), name: tgName(from), username: cleanUsername(from.username), sent: admins.length > 0 };
+    await run("DELETE FROM meta WHERE key = ?", `join:${from.id}`);
+    await run("INSERT INTO meta (key, value) VALUES (?, ?)", `join:${from.id}`, JSON.stringify(req));
+    const candidates = await q("SELECT id, full_name, position FROM users WHERE active = 1 AND telegram_id IS NULL ORDER BY full_name LIMIT 6");
+    return { fresh: true, sent: req.sent, rejected: false, request: req, admins, candidates };
+  }
+  /** Admin tasdiqlaydi: mavjud (hali ulanmagan) xodimga bog'lash yoki yangi xodim yaratish */
+  async function approveJoin(actor, tgId, targetId = null) {
+    if (actor.role !== "admin") throw forbidden("Faqat admin tasdiqlay oladi");
+    const req = await getJoin(tgId);
+    if (!req || req.rejected) throw new HttpError(410, "Bu so'rov allaqachon ko'rib chiqilgan yoki eskirgan");
+    if (await one("SELECT id FROM users WHERE telegram_id = ?", tgId)) throw new HttpError(409, "Bu Telegram akkaunti allaqachon xodimga ulangan");
+    const free = req.username && !(await one("SELECT id FROM users WHERE lower(telegram_username) = lower(?) AND id <> ?", req.username, targetId ?? -1));
+    let id = targetId;
+    await db.transaction(async () => {
+      if (targetId) {
+        const u = await getUser(targetId);
+        if (!u || !u.active) throw notFound("Xodim topilmadi");
+        if (u.telegram_id) throw new HttpError(409, `${u.full_name} boshqa Telegram akkauntiga ulangan`);
+        await run("UPDATE users SET telegram_id = ?, telegram_username = ?, invite_code = NULL WHERE id = ?", tgId, free ? req.username : u.telegram_username, targetId);
+      } else {
+        const n = await count("SELECT COUNT(*) AS n FROM users");
+        const name = req.name.length >= 2 ? req.name : (req.username ? `@${req.username}` : "Yangi xodim");
+        id = await insert(`INSERT INTO users (full_name, role, telegram_id, telegram_username, color, created_at) VALUES (?,?,?,?,?,?)`,
+          name, "staff", tgId, free ? req.username : null, COLORS[n % COLORS.length], now());
+      }
+      await run("DELETE FROM meta WHERE key = ?", `join:${tgId}`);
+    });
+    return getUser(id);
+  }
+  async function rejectJoin(actor, tgId) {
+    if (actor.role !== "admin") throw forbidden("Faqat admin");
+    const req = await getJoin(tgId);
+    if (!req || req.rejected) return false;
+    await run("UPDATE meta SET value = ? WHERE key = ?", JSON.stringify({ ...req, rejected: true }), `join:${tgId}`);
+    return req;
+  }
+
   /* ---------------- Doskalar ---------------- */
   // Har bir doskada ustunlar bor; har biri tizim holatlaridan biriga (kind) bog'langan.
   // Ustuni yo'q doskaga standart to'rttasi yaratiladi (bir vaqtda ikki so'rov kelsa, noyob indeks takrorni to'xtatadi).
@@ -1017,6 +1070,7 @@ export function createService(db, notifier = null, clock = () => Date.now(), sto
     runOverdue, runReminders, dailyDigest, tick, claimTick, claimInterval, summary, bootstrap,
     syncErpRoster, userByErp, claimErpJti, erpStatus, linkErp,
     createLogin, loginStatus, approveLogin, denyLogin, claimLogin,
+    requestJoin, getJoin, approveJoin, rejectJoin,
     now,
   };
 }
